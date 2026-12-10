@@ -23,6 +23,8 @@ function getCurrentDateValue() {
 function PurchasePage() {
   const user = useUser();
   const connString = user && user.connString;
+  const userID = user && user.userID;
+  const roleID = user && user.roleID;
   const purchaseDatePickerRef = useRef(null);
   const modelInputRef = useRef(null);
   const ramRomInputRef = useRef(null);
@@ -32,6 +34,8 @@ function PurchasePage() {
   const [purchaseDate, setPurchaseDate] = useState(getCurrentDateValue);
   const [invoiceNo, setInvoiceNo] = useState('');
   const [remarks, setRemarks] = useState('');
+  const [customerName, setCustomerName] = useState('');
+  const [editingPurchaseID, setEditingPurchaseID] = useState(null);
   const [isSavingPurchase, setIsSavingPurchase] = useState(false);
   const [purchaseSaveError, setPurchaseSaveError] = useState('');
   const [purchaseSaveMessage, setPurchaseSaveMessage] = useState('');
@@ -69,6 +73,84 @@ function PurchasePage() {
   const [ramRomSearch, setRamRomSearch] = useState('');
   const [isRamRomDropdownOpen, setIsRamRomDropdownOpen] = useState(false);
   const [activeRamRomIndex, setActiveRamRomIndex] = useState(0);
+  const [purchases, setPurchases] = useState([]);
+  const [purchaseSearch, setPurchaseSearch] = useState('');
+  const [isLoadingPurchases, setIsLoadingPurchases] = useState(Boolean(connString));
+  const [purchaseLoadError, setPurchaseLoadError] = useState('');
+  const [reloadPurchasesKey, setReloadPurchasesKey] = useState(0);
+
+  useEffect(() => {
+    let isActive = true;
+
+    async function loadPurchases() {
+      setPurchases([]);
+      setPurchaseLoadError('');
+
+      if (
+        typeof connString !== 'string'
+        || !connString.trim()
+        || !Number.isFinite(userID)
+        || !Number.isFinite(roleID)
+      ) {
+        setIsLoadingPurchases(false);
+        setPurchaseLoadError('Unable to load purchases. Please sign in again.');
+        return;
+      }
+
+      setIsLoadingPurchases(true);
+      try {
+        const typeID = roleID === 1 ? 1 : 2;
+        const params = new URLSearchParams({
+          UserID: String(userID),
+          TypeID: String(typeID),
+        });
+        const response = await fetch(
+          `https://api.azkopos.com/Purchase/GetPurchaseData?${params.toString()}`,
+          {
+            method: 'GET',
+            headers: {
+              ConnectionString: connString,
+            },
+          },
+        );
+
+        if (!response.ok) {
+          throw new Error('Purchase request failed.');
+        }
+
+        const data = await response.json();
+        if (!Array.isArray(data) || data.some((purchase) => (
+          !purchase
+          || !Number.isFinite(purchase.purchaseID)
+          || typeof purchase.purchaseType !== 'string'
+          || typeof purchase.partyName !== 'string'
+          || typeof purchase.modelNames !== 'string'
+          || typeof purchase.purchaseDate !== 'string'
+          || typeof purchase.invoiceNo !== 'string'
+          || !Number.isFinite(purchase.remainingAmount)
+        ))) {
+          throw new Error('Purchase response is invalid.');
+        }
+
+        if (isActive) {
+          setPurchases(data);
+        }
+      } catch {
+        if (isActive) {
+          setPurchaseLoadError('Unable to load purchases. Please try again.');
+        }
+      } finally {
+        if (isActive) {
+          setIsLoadingPurchases(false);
+        }
+      }
+    }
+
+    loadPurchases();
+    return () => {
+      isActive = false;
+    };
+  }, [connString, userID, roleID, reloadPurchasesKey]);
 
   useEffect(() => {
     if (!isAddingPurchase) {
@@ -266,6 +348,15 @@ function PurchasePage() {
     return ramRoms.filter((ramRomOption) => ramRomOption.name.toLowerCase().includes(query));
   }, [ramRoms, ramRomSearch]);
 
+  const filteredPurchases = useMemo(() => {
+    const query = purchaseSearch.trim().toLowerCase();
+    return purchases.filter((purchase) => (
+      `${purchase.purchaseID} ${purchase.purchaseType} ${purchase.partyName} ${purchase.modelNames} ${purchase.invoiceNo} ${purchase.remarks || ''}`
+        .toLowerCase()
+        .includes(query)
+    ));
+  }, [purchases, purchaseSearch]);
+
   const selectedSupplierName = suppliers.find(
     (supplierOption) => String(supplierOption.partyID) === supplier,
   )?.name || '';
@@ -287,6 +378,45 @@ function PurchasePage() {
     setItemPurchasePrice('');
     setItemSalePrice('');
     setEditingPurchaseItemIndex(null);
+  };
+
+  const resetPurchaseForm = () => {
+    setEditingPurchaseID(null);
+    setPurchaseDate(getCurrentDateValue());
+    setInvoiceNo('');
+    setRemarks('');
+    setCustomerName('');
+    setPartyType('walking');
+    setSupplier('');
+    setSupplierSearch('');
+    setIsCreditPurchase(false);
+    setPurchaseItems([]);
+    setItemEntryError('');
+    clearItemEntry();
+    setCashAmount('0.00');
+    setOnlineAmount('0.00');
+  };
+
+  const editPurchase = (purchase) => {
+    const isSupplierPurchase = purchase.purchaseType.toLowerCase() === 'supplier'
+      || purchase.partyType === 1;
+    const cash = Number.isFinite(purchase.cashAmount) ? purchase.cashAmount : 0;
+    const online = Number.isFinite(purchase.onlineAmount) ? purchase.onlineAmount : 0;
+
+    resetPurchaseForm();
+    setEditingPurchaseID(purchase.purchaseID);
+    setPurchaseDate(purchase.purchaseDate.slice(0, 10));
+    setInvoiceNo(purchase.invoiceNo);
+    setRemarks(purchase.remarks || '');
+    setPartyType(isSupplierPurchase ? 'supplier' : 'walking');
+    setSupplier(isSupplierPurchase ? String(purchase.partyID) : '');
+    setCustomerName(isSupplierPurchase ? '' : purchase.partyName);
+    setIsCreditPurchase(purchase.remainingAmount > 0 && cash === 0 && online === 0);
+    setCashAmount(cash.toFixed(2));
+    setOnlineAmount(online.toFixed(2));
+    setPurchaseSaveError('');
+    setPurchaseSaveMessage('');
+    setIsAddingPurchase(true);
   };
 
   const updateCashAmount = (items, isCredit = isCreditPurchase) => {
@@ -421,7 +551,6 @@ function PurchasePage() {
     setPurchaseSaveMessage('');
 
     const partyID = Number(supplier);
-    const userID = user && user.userID;
     const totalAmount = purchaseItems.reduce((sum, item) => sum + item.purchasePrice, 0);
     const parsedCashAmount = Number(cashAmount);
     const parsedOnlineAmount = Number(onlineAmount);
@@ -518,6 +647,7 @@ function PurchasePage() {
       setPurchaseSaveMessage(
         result.message || `Purchase ${result.purchaseID} saved successfully.`,
       );
+      setReloadPurchasesKey((key) => key + 1);
       setIsAddingPurchase(false);
     } catch (error) {
       setPurchaseSaveError(
@@ -538,12 +668,19 @@ function PurchasePage() {
         <div className="purchase-list-toolbar">
           <label className="purchase-search-wrap">
             <span className="purchase-search-icon" aria-hidden="true">⌕</span>
-            <input type="search" placeholder="Search Purchase" aria-label="Search purchases" />
+            <input
+              type="search"
+              placeholder="Search Purchase"
+              aria-label="Search purchases"
+              value={purchaseSearch}
+              onChange={(event) => setPurchaseSearch(event.target.value)}
+            />
           </label>
           <button
             className="purchase-primary-button"
             type="button"
             onClick={() => {
+              resetPurchaseForm();
               setPurchaseSaveError('');
               setPurchaseSaveMessage('');
               setIsAddingPurchase(true);
@@ -552,6 +689,14 @@ function PurchasePage() {
             <span aria-hidden="true">＋</span> Add Purchase
           </button>
         </div>
+        {purchaseLoadError && (
+          <p className="purchase-item-error" role="alert">
+            {purchaseLoadError}{' '}
+            <button type="button" onClick={() => setReloadPurchasesKey((key) => key + 1)}>
+              Retry
+            </button>
+          </p>
+        )}
         <div className="purchase-table-wrap">
           <table className="purchase-table">
             <thead>
@@ -561,18 +706,68 @@ function PurchasePage() {
                 <th scope="col">Supplier</th>
                 <th scope="col">Item</th>
                 <th scope="col">Purchase Date</th>
+                <th scope="col">Invoice No</th>
+                <th scope="col">Remaining Amount</th>
                 <th scope="col">Edit</th>
                 <th scope="col">Delete</th>
               </tr>
             </thead>
             <tbody>
-              <tr>
-                <td colSpan="7" className="purchase-empty-state">
-                  <span className="purchase-empty-icon" aria-hidden="true">▤</span>
-                  <strong>No purchases yet</strong>
-                  <span>Your recorded purchases will appear here.</span>
-                </td>
-              </tr>
+              {isLoadingPurchases ? (
+                <tr>
+                  <td colSpan="9" className="purchase-empty-state" role="status">Loading purchases...</td>
+                </tr>
+              ) : filteredPurchases.length > 0 ? filteredPurchases.map((purchase) => (
+                <tr key={purchase.purchaseID}>
+                  <td data-label="Purchase ID">{purchase.purchaseID}</td>
+                  <td data-label="Purchase Type">{purchase.purchaseType}</td>
+                  <td data-label="Supplier">{purchase.partyName}</td>
+                  <td data-label="Item">{purchase.modelNames || '—'}</td>
+                  <td data-label="Purchase Date">{formatPurchaseDate(purchase.purchaseDate.slice(0, 10))}</td>
+                  <td data-label="Invoice No">{purchase.invoiceNo || '—'}</td>
+                  <td data-label="Remaining Amount">PKR {purchase.remainingAmount.toFixed(2)}</td>
+                  <td data-label="Edit">
+                    <button
+                      className="purchase-detail-icon-button purchase-detail-edit-button"
+                      type="button"
+                      aria-label={`Edit purchase ${purchase.purchaseID}`}
+                      onClick={() => editPurchase(purchase)}
+                    >
+                      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+                        <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+                      </svg>
+                    </button>
+                  </td>
+                  <td data-label="Delete">
+                    <button
+                      className="purchase-detail-icon-button purchase-detail-delete-button"
+                      type="button"
+                      aria-label={`Delete purchase ${purchase.purchaseID}`}
+                      onClick={() => window.confirm('Are you sure you want to Delete?')}
+                    >
+                      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <polyline points="3 6 5 6 21 6" />
+                        <path d="M19 6l-1 14H6L5 6" />
+                        <path d="M10 11v6M14 11v6" />
+                        <path d="M9 6V4h6v2" />
+                      </svg>
+                    </button>
+                  </td>
+                </tr>
+              )) : (
+                <tr>
+                  <td colSpan="9" className="purchase-empty-state">
+                    <span className="purchase-empty-icon" aria-hidden="true">▤</span>
+                    <strong>{purchaseSearch.trim() ? 'No matching purchases' : 'No purchases yet'}</strong>
+                    <span>
+                      {purchaseSearch.trim()
+                        ? 'Try another search.'
+                        : 'Your recorded purchases will appear here.'}
+                    </span>
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
@@ -727,7 +922,13 @@ function PurchasePage() {
             <div className="purchase-walking-fields">
               <div className="purchase-field">
                 <label htmlFor="purchase-customer">Customer Name <span aria-hidden="true">*</span></label>
-                <input id="purchase-customer" type="text" placeholder="Customer Name" />
+                <input
+                  id="purchase-customer"
+                  type="text"
+                  placeholder="Customer Name"
+                  value={customerName}
+                  onChange={(event) => setCustomerName(event.target.value)}
+                />
               </div>
               <div className="purchase-field">
                 <label htmlFor="purchase-father">Father Name</label>
@@ -1122,19 +1323,16 @@ function PurchasePage() {
             className="purchase-save-button"
             type="button"
             onClick={savePurchase}
-            disabled={isSavingPurchase}
+            disabled={isSavingPurchase || editingPurchaseID !== null}
           >
-            {isSavingPurchase ? 'Saving...' : 'Save Purchase'}
+            {isSavingPurchase ? 'Saving...' : editingPurchaseID !== null ? 'Update Purchase' : 'Save Purchase'}
           </button>
           <button
             className="purchase-cancel-button"
             type="button"
             onClick={() => {
               setPurchaseSaveError('');
-              setPurchaseItems([]);
-              clearItemEntry();
-              setCashAmount('0.00');
-              setOnlineAmount('0.00');
+              resetPurchaseForm();
               setIsAddingPurchase(false);
             }}
             disabled={isSavingPurchase}

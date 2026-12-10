@@ -79,6 +79,7 @@
 .purchase-detail-empty { height: 70px; color: var(--muted); text-align: center !important; }
 .purchase-detail-icon-button { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border: 1px solid transparent; border-radius: 6px; color: #fff; cursor: pointer; }
 .purchase-detail-icon-button svg { width: 16px; height: 16px; }
+.purchase-detail-icon-button:disabled { cursor: not-allowed; opacity: 0.55; }
 .purchase-detail-edit-button { border-color: #1976d2; background: #2196f3; }
 .purchase-detail-edit-button:hover { background: #1976d2; }
 .purchase-detail-delete-button { border-color: #c62828; background: #e53935; }
