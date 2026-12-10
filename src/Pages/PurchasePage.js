@@ -12,6 +12,14 @@ function formatPurchaseDate(value) {
   return monthName ? `${String(day).padStart(2, '0')}-${monthName}-${year}` : '';
 }
 
+function getCurrentDateValue() {
+  const date = new Date();
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
 function PurchasePage() {
   const user = useUser();
   const connString = user && user.connString;
@@ -21,7 +29,7 @@ function PurchasePage() {
   const imeiInputRef = useRef(null);
   const purchasePriceInputRef = useRef(null);
   const [isAddingPurchase, setIsAddingPurchase] = useState(false);
-  const [purchaseDate, setPurchaseDate] = useState('');
+  const [purchaseDate, setPurchaseDate] = useState(getCurrentDateValue);
   const [invoiceNo, setInvoiceNo] = useState('');
   const [remarks, setRemarks] = useState('');
   const [isSavingPurchase, setIsSavingPurchase] = useState(false);
@@ -33,6 +41,7 @@ function PurchasePage() {
   const [purchaseItems, setPurchaseItems] = useState([]);
   const [editingPurchaseItemIndex, setEditingPurchaseItemIndex] = useState(null);
   const [itemEntryError, setItemEntryError] = useState('');
+  const [partyType, setPartyType] = useState('walking');
   const [isCreditPurchase, setIsCreditPurchase] = useState(false);
   const [cashAmount, setCashAmount] = useState('0.00');
   const [onlineAmount, setOnlineAmount] = useState('0.00');
@@ -288,6 +297,12 @@ function PurchasePage() {
       : (total - (Number.isFinite(parsedOnlineAmount) ? parsedOnlineAmount : 0)).toFixed(2));
   };
 
+  const updateCashAmountFromItems = (items) => {
+    const total = items.reduce((sum, item) => sum + item.purchasePrice, 0);
+    setOnlineAmount('0.00');
+    setCashAmount(isCreditPurchase ? '0.00' : total.toFixed(2));
+  };
+
   const updateOnlineAmountFromCash = (value) => {
     setCashAmount(value);
     const parsedCashAmount = Number(value);
@@ -374,7 +389,7 @@ function PurchasePage() {
       ));
 
     setPurchaseItems(nextItems);
-    updateCashAmount(nextItems);
+    updateCashAmountFromItems(nextItems);
     clearItemEntry();
   };
 
@@ -392,7 +407,7 @@ function PurchasePage() {
   const deletePurchaseItem = (index) => {
     const nextItems = purchaseItems.filter((_, itemIndex) => itemIndex !== index);
     setPurchaseItems(nextItems);
-    updateCashAmount(nextItems);
+    updateCashAmountFromItems(nextItems);
     if (editingPurchaseItemIndex === index) {
       clearItemEntry();
     } else if (editingPurchaseItemIndex !== null && editingPurchaseItemIndex > index) {
@@ -574,12 +589,32 @@ function PurchasePage() {
             </fieldset>
             <fieldset className="purchase-field purchase-choice-field">
               <legend>Party Type</legend>
-              <label><input type="radio" name="party-type" defaultChecked /> Supplier</label>
-              <label><input type="radio" name="party-type" /> Walking</label>
+              <label>
+                <input
+                  type="radio"
+                  name="party-type"
+                  value="supplier"
+                  checked={partyType === 'supplier'}
+                  onChange={() => setPartyType('supplier')}
+                />
+                Supplier
+              </label>
+              <label>
+                <input
+                  type="radio"
+                  name="party-type"
+                  value="walking"
+                  checked={partyType === 'walking'}
+                  onChange={() => setPartyType('walking')}
+                />
+                Walking
+              </label>
             </fieldset>
-            <div className="purchase-field">
-              <label htmlFor="purchase-supplier">Supplier <span aria-hidden="true">*</span></label>
-              <div className="purchase-supplier-combobox">
+            {partyType === 'supplier' && (
+              <>
+                <div className="purchase-field">
+                  <label htmlFor="purchase-supplier">Supplier <span aria-hidden="true">*</span></label>
+                  <div className="purchase-supplier-combobox">
                 <input
                   id="purchase-supplier"
                   type="text"
@@ -662,48 +697,52 @@ function PurchasePage() {
                     )}
                   </div>
                 )}
-              </div>
-              {supplierLoadError && (
-                <span role="alert">
-                  {supplierLoadError}{' '}
-                  <button type="button" onClick={() => setReloadSuppliersKey((key) => key + 1)}>
-                    Retry
-                  </button>
-                </span>
-              )}
-            </div>
-            <label className="purchase-credit-option">
-              <input
-                type="checkbox"
-                checked={isCreditPurchase}
-                onChange={(event) => {
-                  const isCredit = event.target.checked;
-                  setIsCreditPurchase(isCredit);
-                  updateCashAmount(purchaseItems, isCredit);
-                }}
-              />
-              <span>Credit purchase</span>
-            </label>
+                  </div>
+                  {supplierLoadError && (
+                    <span role="alert">
+                      {supplierLoadError}{' '}
+                      <button type="button" onClick={() => setReloadSuppliersKey((key) => key + 1)}>
+                        Retry
+                      </button>
+                    </span>
+                  )}
+                </div>
+                <label className="purchase-credit-option">
+                  <input
+                    type="checkbox"
+                    checked={isCreditPurchase}
+                    onChange={(event) => {
+                      const isCredit = event.target.checked;
+                      setIsCreditPurchase(isCredit);
+                      updateCashAmount(purchaseItems, isCredit);
+                    }}
+                  />
+                  <span>Credit purchase</span>
+                </label>
+              </>
+            )}
           </div>
 
-          <div className="purchase-walking-fields">
-            <div className="purchase-field">
-              <label htmlFor="purchase-customer">Customer Name <span aria-hidden="true">*</span></label>
-              <input id="purchase-customer" type="text" placeholder="Customer Name" />
+          {partyType === 'walking' && (
+            <div className="purchase-walking-fields">
+              <div className="purchase-field">
+                <label htmlFor="purchase-customer">Customer Name <span aria-hidden="true">*</span></label>
+                <input id="purchase-customer" type="text" placeholder="Customer Name" />
+              </div>
+              <div className="purchase-field">
+                <label htmlFor="purchase-father">Father Name</label>
+                <input id="purchase-father" type="text" placeholder="Father Name" />
+              </div>
+              <div className="purchase-field">
+                <label htmlFor="purchase-cnic">CNIC <span aria-hidden="true">*</span></label>
+                <input id="purchase-cnic" type="text" placeholder="CNIC" />
+              </div>
+              <div className="purchase-field">
+                <label htmlFor="purchase-contact">Contact No</label>
+                <input id="purchase-contact" type="tel" placeholder="Contact No" />
+              </div>
             </div>
-            <div className="purchase-field">
-              <label htmlFor="purchase-father">Father Name</label>
-              <input id="purchase-father" type="text" placeholder="Father Name" />
-            </div>
-            <div className="purchase-field">
-              <label htmlFor="purchase-cnic">CNIC <span aria-hidden="true">*</span></label>
-              <input id="purchase-cnic" type="text" placeholder="CNIC" />
-            </div>
-            <div className="purchase-field">
-              <label htmlFor="purchase-contact">Contact No</label>
-              <input id="purchase-contact" type="tel" placeholder="Contact No" />
-            </div>
-          </div>
+          )}
 
           <div className="purchase-form-grid purchase-meta-grid">
             <div className="purchase-field">
@@ -768,12 +807,6 @@ function PurchasePage() {
         </div>
 
         <div className="purchase-form-section purchase-items-section">
-          <div className="purchase-section-heading purchase-items-heading">
-            <div>
-              <h3>Purchase Items</h3>
-              <p>Add item details to this purchase.</p>
-            </div>
-          </div>
           <div className="purchase-item-entry-grid">
             <div className="purchase-field purchase-item-search">
               <label htmlFor="purchase-item">Item</label>
@@ -1098,6 +1131,10 @@ function PurchasePage() {
             type="button"
             onClick={() => {
               setPurchaseSaveError('');
+              setPurchaseItems([]);
+              clearItemEntry();
+              setCashAmount('0.00');
+              setOnlineAmount('0.00');
               setIsAddingPurchase(false);
             }}
             disabled={isSavingPurchase}
