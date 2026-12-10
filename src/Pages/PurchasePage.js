@@ -26,6 +26,7 @@ function PurchasePage() {
   const userID = user && user.userID;
   const roleID = user && user.roleID;
   const purchaseDatePickerRef = useRef(null);
+  const purchaseDetailRequestRef = useRef(0);
   const modelInputRef = useRef(null);
   const ramRomInputRef = useRef(null);
   const imeiInputRef = useRef(null);
@@ -39,6 +40,8 @@ function PurchasePage() {
   const [isSavingPurchase, setIsSavingPurchase] = useState(false);
   const [purchaseSaveError, setPurchaseSaveError] = useState('');
   const [purchaseSaveMessage, setPurchaseSaveMessage] = useState('');
+  const [isLoadingPurchaseDetails, setIsLoadingPurchaseDetails] = useState(false);
+  const [purchaseDetailLoadError, setPurchaseDetailLoadError] = useState('');
   const [itemImei, setItemImei] = useState('');
   const [itemPurchasePrice, setItemPurchasePrice] = useState('');
   const [itemSalePrice, setItemSalePrice] = useState('');
@@ -391,13 +394,16 @@ function PurchasePage() {
     setSupplierSearch('');
     setIsCreditPurchase(false);
     setPurchaseItems([]);
+    setIsLoadingPurchaseDetails(false);
+    setPurchaseDetailLoadError('');
     setItemEntryError('');
     clearItemEntry();
     setCashAmount('0.00');
     setOnlineAmount('0.00');
   };
 
-  const editPurchase = (purchase) => {
+  const editPurchase = async (purchase) => {
+    const requestID = ++purchaseDetailRequestRef.current;
     const isSupplierPurchase = purchase.purchaseType.toLowerCase() === 'supplier'
       || purchase.partyType === 1;
     const cash = Number.isFinite(purchase.cashAmount) ? purchase.cashAmount : 0;
@@ -416,7 +422,67 @@ function PurchasePage() {
     setOnlineAmount(online.toFixed(2));
     setPurchaseSaveError('');
     setPurchaseSaveMessage('');
+    setIsLoadingPurchaseDetails(true);
+    setPurchaseDetailLoadError('');
     setIsAddingPurchase(true);
+
+    try {
+      if (typeof connString !== 'string' || !connString.trim()) {
+        throw new Error('Unable to load purchase items. Please sign in again.');
+      }
+
+      const params = new URLSearchParams({ PurchaseID: String(purchase.purchaseID) });
+      const response = await fetch(
+        `https://api.azkopos.com/Purchase/GetPurchaseDetail?${params.toString()}`,
+        {
+          method: 'GET',
+          headers: {
+            ConnectionString: connString,
+          },
+        },
+      );
+
+      if (!response.ok) {
+        throw new Error('Purchase detail request failed.');
+      }
+
+      const data = await response.json();
+      if (!Array.isArray(data) || data.some((item) => (
+        !item
+        || !Number.isFinite(item.purchaseDetailID)
+        || !Number.isFinite(item.itemID)
+        || !Number.isFinite(item.ramRomID)
+        || typeof item.modelName !== 'string'
+        || !Number.isFinite(item.purchasePrice)
+        || !Number.isFinite(item.salePrice)
+        || typeof item.imei !== 'string'
+      ))) {
+        throw new Error('Purchase detail response is invalid.');
+      }
+
+      if (requestID === purchaseDetailRequestRef.current) {
+        setPurchaseItems(data.map((item) => ({
+          purchaseDetailID: item.purchaseDetailID,
+          modelID: String(item.itemID),
+          modelName: item.modelName,
+          ramRomID: String(item.ramRomID),
+          ramRomName: '',
+          purchasePrice: item.purchasePrice,
+          salePrice: item.salePrice,
+          imei: item.imei,
+        })));
+      }
+    } catch (error) {
+      if (requestID === purchaseDetailRequestRef.current) {
+        setPurchaseDetailLoadError(
+          error instanceof Error ? error.message : 'Unable to load purchase items. Please try again.',
+        );
+      }
+    } finally {
+      if (requestID === purchaseDetailRequestRef.current) {
+        setIsLoadingPurchaseDetails(false);
+      }
+    }
   };
 
   const updateCashAmount = (items, isCredit = isCreditPurchase) => {
@@ -680,6 +746,7 @@ function PurchasePage() {
             className="purchase-primary-button"
             type="button"
             onClick={() => {
+              purchaseDetailRequestRef.current += 1;
               resetPurchaseForm();
               setPurchaseSaveError('');
               setPurchaseSaveMessage('');
@@ -1247,6 +1314,9 @@ function PurchasePage() {
           {itemEntryError && <p className="purchase-item-error" role="alert">{itemEntryError}</p>}
 
           <div className="purchase-table-wrap purchase-detail-wrap">
+            {purchaseDetailLoadError && (
+              <p className="purchase-item-error" role="alert">{purchaseDetailLoadError}</p>
+            )}
             <table className="purchase-table purchase-detail-table">
               <thead>
                 <tr>
@@ -1259,7 +1329,13 @@ function PurchasePage() {
                 </tr>
               </thead>
               <tbody>
-                {purchaseItems.length > 0 ? purchaseItems.map((item, index) => (
+                {isLoadingPurchaseDetails ? (
+                  <tr>
+                    <td colSpan="6" className="purchase-detail-empty" role="status">
+                      Loading purchase items...
+                    </td>
+                  </tr>
+                ) : purchaseItems.length > 0 ? purchaseItems.map((item, index) => (
                   <tr key={`${item.modelID}-${item.ramRomID}-${item.imei}-${index}`}>
                     <td data-label="Item">
                       {item.modelName}{item.ramRomName ? ` (${item.ramRomName})` : ''}
@@ -1331,6 +1407,7 @@ function PurchasePage() {
             className="purchase-cancel-button"
             type="button"
             onClick={() => {
+              purchaseDetailRequestRef.current += 1;
               setPurchaseSaveError('');
               resetPurchaseForm();
               setIsAddingPurchase(false);
