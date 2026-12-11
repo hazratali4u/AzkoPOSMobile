@@ -40,6 +40,7 @@ function PurchasePage() {
   const [customerCnic, setCustomerCnic] = useState('');
   const [contactNo, setContactNo] = useState('');
   const [editingPurchaseID, setEditingPurchaseID] = useState(null);
+  const [editingPartyID, setEditingPartyID] = useState(null);
   const [isSavingPurchase, setIsSavingPurchase] = useState(false);
   const [purchaseSaveError, setPurchaseSaveError] = useState('');
   const [purchaseSaveMessage, setPurchaseSaveMessage] = useState('');
@@ -388,6 +389,7 @@ function PurchasePage() {
   };
 
   const resetPurchaseForm = () => {
+    setEditingPartyID(null);
     setEditingPurchaseID(null);
     setPurchaseDate(getCurrentDateValue());
     setInvoiceNo('');
@@ -411,6 +413,7 @@ function PurchasePage() {
   };
 
   const editPurchase = async (purchase) => {
+    const purchasePartyID = purchase.partyID ?? purchase.PartyID;
     const requestID = ++purchaseDetailRequestRef.current;
     const isSupplierPurchase = purchase.purchaseType.toLowerCase() === 'supplier'
       || purchase.partyType === 1;
@@ -418,13 +421,14 @@ function PurchasePage() {
     const online = Number.isFinite(purchase.onlineAmount) ? purchase.onlineAmount : 0;
 
     resetPurchaseForm();
+    setEditingPartyID(purchasePartyID);
     setEditingPurchaseID(purchase.purchaseID);
     setPurchaseDate(purchase.purchaseDate.slice(0, 10));
     setInvoiceNo(purchase.invoiceNo);
     setRemarks(purchase.remarks || '');
     setPurchaseType(purchase.purchaseType.toLowerCase() === 'new' ? 1 : 2);
     setPartyType(isSupplierPurchase ? 'supplier' : 'walking');
-    setSupplier(isSupplierPurchase ? String(purchase.partyID) : '');
+    setSupplier(isSupplierPurchase ? String(purchasePartyID) : '');
     setCustomerName(isSupplierPurchase ? '' : purchase.partyName);
     setFatherName(isSupplierPurchase || typeof purchase.fatherName !== 'string' ? '' : purchase.fatherName);
     setCustomerCnic(isSupplierPurchase || typeof purchase.cnic !== 'string' ? '' : purchase.cnic);
@@ -628,7 +632,11 @@ function PurchasePage() {
     setPurchaseSaveError('');
     setPurchaseSaveMessage('');
 
-    const partyID = partyType === 'supplier' ? Number(supplier) : 0;
+    const partyID = partyType === 'supplier'
+      ? Number(supplier)
+      : editingPurchaseID === null
+        ? 0
+        : Number(editingPartyID);
     const totalAmount = purchaseItems.reduce((sum, item) => sum + item.purchasePrice, 0);
     const parsedCashAmount = Number(cashAmount);
     const parsedOnlineAmount = Number(onlineAmount);
@@ -642,6 +650,11 @@ function PurchasePage() {
       setPurchaseSaveError('Select a supplier before saving.');
       return;
     }
+    if (partyType === 'walking' && editingPurchaseID !== null && (!Number.isFinite(partyID) || partyID <= 0)) {
+      setPurchaseSaveError('Unable to save this purchase because its party ID is invalid.');
+      return;
+    }
+
 
     if (partyType === 'walking' && !customerName.trim()) {
       setPurchaseSaveError('Customer name is required for a walking party.');
@@ -709,7 +722,7 @@ function PurchasePage() {
         },
         body: JSON.stringify({
           UserID: userID,
-          TypeID: 1,
+          TypeID: editingPurchaseID === null ? 1 : 2,
           JsonString: JSON.stringify(purchase),
         }),
       });
