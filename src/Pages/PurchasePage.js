@@ -36,6 +36,9 @@ function PurchasePage() {
   const [invoiceNo, setInvoiceNo] = useState('');
   const [remarks, setRemarks] = useState('');
   const [customerName, setCustomerName] = useState('');
+  const [fatherName, setFatherName] = useState('');
+  const [customerCnic, setCustomerCnic] = useState('');
+  const [contactNo, setContactNo] = useState('');
   const [editingPurchaseID, setEditingPurchaseID] = useState(null);
   const [isSavingPurchase, setIsSavingPurchase] = useState(false);
   const [purchaseSaveError, setPurchaseSaveError] = useState('');
@@ -48,6 +51,7 @@ function PurchasePage() {
   const [purchaseItems, setPurchaseItems] = useState([]);
   const [editingPurchaseItemIndex, setEditingPurchaseItemIndex] = useState(null);
   const [itemEntryError, setItemEntryError] = useState('');
+  const [purchaseType, setPurchaseType] = useState(2);
   const [partyType, setPartyType] = useState('walking');
   const [isCreditPurchase, setIsCreditPurchase] = useState(false);
   const [cashAmount, setCashAmount] = useState('0.00');
@@ -389,6 +393,10 @@ function PurchasePage() {
     setInvoiceNo('');
     setRemarks('');
     setCustomerName('');
+    setFatherName('');
+    setCustomerCnic('');
+    setContactNo('');
+    setPurchaseType(2);
     setPartyType('walking');
     setSupplier('');
     setSupplierSearch('');
@@ -414,9 +422,13 @@ function PurchasePage() {
     setPurchaseDate(purchase.purchaseDate.slice(0, 10));
     setInvoiceNo(purchase.invoiceNo);
     setRemarks(purchase.remarks || '');
+    setPurchaseType(purchase.purchaseType.toLowerCase() === 'new' ? 1 : 2);
     setPartyType(isSupplierPurchase ? 'supplier' : 'walking');
     setSupplier(isSupplierPurchase ? String(purchase.partyID) : '');
     setCustomerName(isSupplierPurchase ? '' : purchase.partyName);
+    setFatherName(isSupplierPurchase || typeof purchase.fatherName !== 'string' ? '' : purchase.fatherName);
+    setCustomerCnic(isSupplierPurchase || typeof purchase.cnic !== 'string' ? '' : purchase.cnic);
+    setContactNo(isSupplierPurchase || typeof purchase.contactNo !== 'string' ? '' : purchase.contactNo);
     setIsCreditPurchase(purchase.remainingAmount > 0 && cash === 0 && online === 0);
     setCashAmount(cash.toFixed(2));
     setOnlineAmount(online.toFixed(2));
@@ -616,7 +628,7 @@ function PurchasePage() {
     setPurchaseSaveError('');
     setPurchaseSaveMessage('');
 
-    const partyID = Number(supplier);
+    const partyID = partyType === 'supplier' ? Number(supplier) : 0;
     const totalAmount = purchaseItems.reduce((sum, item) => sum + item.purchasePrice, 0);
     const parsedCashAmount = Number(cashAmount);
     const parsedOnlineAmount = Number(onlineAmount);
@@ -626,8 +638,18 @@ function PurchasePage() {
       return;
     }
 
-    if (!Number.isFinite(partyID) || partyID <= 0) {
+    if (partyType === 'supplier' && (!Number.isFinite(partyID) || partyID <= 0)) {
       setPurchaseSaveError('Select a supplier before saving.');
+      return;
+    }
+
+    if (partyType === 'walking' && !customerName.trim()) {
+      setPurchaseSaveError('Customer name is required for a walking party.');
+      return;
+    }
+
+    if (partyType === 'walking' && !customerCnic.trim()) {
+      setPurchaseSaveError('CNIC is required for a walking party.');
       return;
     }
 
@@ -653,11 +675,15 @@ function PurchasePage() {
 
     const paidAmount = isCreditPurchase ? 0 : parsedCashAmount + parsedOnlineAmount;
     const purchase = {
-      PurchaseID: 0,
-      PurchaseType: 1,
+      PurchaseID: editingPurchaseID ?? 0,
+      PurchaseType: purchaseType,
       PurchaseDate: purchaseDate,
-      PartyType: 1,
+      PartyType: partyType === 'supplier' ? 1 : 2,
       PartyID: partyID,
+      CustomerName: partyType === 'walking' ? customerName.trim() : '',
+      FatherName: partyType === 'walking' ? fatherName.trim() : '',
+      CNIC: partyType === 'walking' ? customerCnic.trim() : '',
+      ContactNo: partyType === 'walking' ? contactNo.trim() : '',
       InvoiceNo: invoiceNo.trim(),
       Remarks: remarks.trim(),
       TotalAmount: totalAmount,
@@ -846,8 +872,26 @@ function PurchasePage() {
           <div className="purchase-form-grid purchase-info-grid">
             <fieldset className="purchase-field purchase-choice-field">
               <legend>Purchase Type</legend>
-              <label><input type="radio" name="purchase-type" /> New</label>
-              <label><input type="radio" name="purchase-type" defaultChecked /> Used</label>
+              <label>
+                <input
+                  type="radio"
+                  name="purchase-type"
+                  value="1"
+                  checked={purchaseType === 1}
+                  onChange={() => setPurchaseType(1)}
+                />
+                New
+              </label>
+              <label>
+                <input
+                  type="radio"
+                  name="purchase-type"
+                  value="2"
+                  checked={purchaseType === 2}
+                  onChange={() => setPurchaseType(2)}
+                />
+                Used
+              </label>
             </fieldset>
             <fieldset className="purchase-field purchase-choice-field">
               <legend>Party Type</legend>
@@ -881,6 +925,7 @@ function PurchasePage() {
                   id="purchase-supplier"
                   type="text"
                   role="combobox"
+                  required
                   autoComplete="off"
                   placeholder={isLoadingSuppliers ? 'Loading suppliers...' : 'Select Supplier'}
                   value={isSupplierDropdownOpen ? supplierSearch : selectedSupplierName}
@@ -995,19 +1040,39 @@ function PurchasePage() {
                   placeholder="Customer Name"
                   value={customerName}
                   onChange={(event) => setCustomerName(event.target.value)}
+                  required
                 />
               </div>
               <div className="purchase-field">
                 <label htmlFor="purchase-father">Father Name</label>
-                <input id="purchase-father" type="text" placeholder="Father Name" />
+                <input
+                  id="purchase-father"
+                  type="text"
+                  placeholder="Father Name"
+                  value={fatherName}
+                  onChange={(event) => setFatherName(event.target.value)}
+                />
               </div>
               <div className="purchase-field">
                 <label htmlFor="purchase-cnic">CNIC <span aria-hidden="true">*</span></label>
-                <input id="purchase-cnic" type="text" placeholder="CNIC" />
+                <input
+                  id="purchase-cnic"
+                  type="text"
+                  placeholder="CNIC"
+                  value={customerCnic}
+                  onChange={(event) => setCustomerCnic(event.target.value)}
+                  required
+                />
               </div>
               <div className="purchase-field">
                 <label htmlFor="purchase-contact">Contact No</label>
-                <input id="purchase-contact" type="tel" placeholder="Contact No" />
+                <input
+                  id="purchase-contact"
+                  type="tel"
+                  placeholder="Contact No"
+                  value={contactNo}
+                  onChange={(event) => setContactNo(event.target.value)}
+                />
               </div>
             </div>
           )}
@@ -1399,7 +1464,7 @@ function PurchasePage() {
             className="purchase-save-button"
             type="button"
             onClick={savePurchase}
-            disabled={isSavingPurchase || editingPurchaseID !== null}
+            disabled={isSavingPurchase}
           >
             {isSavingPurchase ? 'Saving...' : editingPurchaseID !== null ? 'Update Purchase' : 'Save Purchase'}
           </button>
