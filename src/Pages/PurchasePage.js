@@ -86,6 +86,9 @@ function PurchasePage() {
   const [isLoadingPurchases, setIsLoadingPurchases] = useState(Boolean(connString));
   const [purchaseLoadError, setPurchaseLoadError] = useState('');
   const [reloadPurchasesKey, setReloadPurchasesKey] = useState(0);
+  const [isDeletingPurchaseID, setIsDeletingPurchaseID] = useState(null);
+  const [purchaseDeleteError, setPurchaseDeleteError] = useState('');
+  const [purchaseDeleteMessage, setPurchaseDeleteMessage] = useState('');
 
   useEffect(() => {
     let isActive = true;
@@ -111,6 +114,7 @@ function PurchasePage() {
         const params = new URLSearchParams({
           UserID: String(userID),
           TypeID: String(typeID),
+          PurchaseTypeID: String(purchaseType),
         });
         const response = await fetch(
           `https://api.azkopos.com/Purchase/GetPurchaseData?${params.toString()}`,
@@ -130,6 +134,7 @@ function PurchasePage() {
         if (!Array.isArray(data) || data.some((purchase) => (
           !purchase
           || !Number.isFinite(purchase.purchaseID)
+          || ![1, 2].includes(purchase.purchaseTypeID ?? purchase.PurchaseTypeID)
           || typeof purchase.purchaseType !== 'string'
           || typeof purchase.partyName !== 'string'
           || typeof purchase.modelNames !== 'string'
@@ -158,7 +163,7 @@ function PurchasePage() {
     return () => {
       isActive = false;
     };
-  }, [connString, userID, roleID, reloadPurchasesKey]);
+  }, [connString, userID, roleID, purchaseType, reloadPurchasesKey]);
 
   useEffect(() => {
     if (!isAddingPurchase) {
@@ -389,8 +394,8 @@ function PurchasePage() {
   };
 
   const resetPurchaseForm = () => {
-    setEditingPartyID(null);
     setEditingPurchaseID(null);
+    setEditingPartyID(null);
     setPurchaseDate(getCurrentDateValue());
     setInvoiceNo('');
     setRemarks('');
@@ -413,26 +418,31 @@ function PurchasePage() {
   };
 
   const editPurchase = async (purchase) => {
-    const purchasePartyID = purchase.partyID ?? purchase.PartyID;
     const requestID = ++purchaseDetailRequestRef.current;
+    const purchasePartyID = purchase.partyID ?? purchase.PartyID;
     const isSupplierPurchase = purchase.purchaseType.toLowerCase() === 'supplier'
       || purchase.partyType === 1;
-    const cash = Number.isFinite(purchase.cashAmount) ? purchase.cashAmount : 0;
-    const online = Number.isFinite(purchase.onlineAmount) ? purchase.onlineAmount : 0;
+    const cashValue = Number(purchase.cashAmount ?? purchase.CashAmount);
+    const onlineValue = Number(purchase.onlineAmount ?? purchase.OnlineAmount);
+    const cash = Number.isFinite(cashValue) ? cashValue : 0;
+    const online = Number.isFinite(onlineValue) ? onlineValue : 0;
 
     resetPurchaseForm();
-    setEditingPartyID(purchasePartyID);
     setEditingPurchaseID(purchase.purchaseID);
+    setEditingPartyID(purchasePartyID);
     setPurchaseDate(purchase.purchaseDate.slice(0, 10));
     setInvoiceNo(purchase.invoiceNo);
     setRemarks(purchase.remarks || '');
-    setPurchaseType(purchase.purchaseType.toLowerCase() === 'new' ? 1 : 2);
+    setPurchaseType(purchase.purchaseTypeID ?? purchase.PurchaseTypeID);
     setPartyType(isSupplierPurchase ? 'supplier' : 'walking');
     setSupplier(isSupplierPurchase ? String(purchasePartyID) : '');
     setCustomerName(isSupplierPurchase ? '' : purchase.partyName);
-    setFatherName(isSupplierPurchase || typeof purchase.fatherName !== 'string' ? '' : purchase.fatherName);
-    setCustomerCnic(isSupplierPurchase || typeof purchase.cnic !== 'string' ? '' : purchase.cnic);
-    setContactNo(isSupplierPurchase || typeof purchase.contactNo !== 'string' ? '' : purchase.contactNo);
+    const purchaseFatherName = purchase.fName ?? purchase.FName ?? purchase.fatherName;
+    const purchaseCnic = purchase.cnic ?? purchase.CNIC;
+    const purchaseContactNo = purchase.contactNo ?? purchase.ContactNo;
+    setFatherName(isSupplierPurchase || typeof purchaseFatherName !== 'string' ? '' : purchaseFatherName);
+    setCustomerCnic(isSupplierPurchase || typeof purchaseCnic !== 'string' ? '' : purchaseCnic);
+    setContactNo(isSupplierPurchase || typeof purchaseContactNo !== 'string' ? '' : purchaseContactNo);
     setIsCreditPurchase(purchase.remainingAmount > 0 && cash === 0 && online === 0);
     setCashAmount(cash.toFixed(2));
     setOnlineAmount(online.toFixed(2));
@@ -650,11 +660,11 @@ function PurchasePage() {
       setPurchaseSaveError('Select a supplier before saving.');
       return;
     }
+
     if (partyType === 'walking' && editingPurchaseID !== null && (!Number.isFinite(partyID) || partyID <= 0)) {
       setPurchaseSaveError('Unable to save this purchase because its party ID is invalid.');
       return;
     }
-
 
     if (partyType === 'walking' && !customerName.trim()) {
       setPurchaseSaveError('Customer name is required for a walking party.');
@@ -686,7 +696,19 @@ function PurchasePage() {
       return;
     }
 
-    const paidAmount = isCreditPurchase ? 0 : parsedCashAmount + parsedOnlineAmount;
+    const enteredPaidAmount = parsedCashAmount + parsedOnlineAmount;
+    const isUnpaidCreditPurchase = isCreditPurchase && enteredPaidAmount === 0;
+    if (
+      !isUnpaidCreditPurchase
+      && Math.round(enteredPaidAmount * 100) !== Math.round(totalAmount * 100)
+    ) {
+      setPurchaseSaveError(
+        'Cash and online transfer amounts must equal the total purchase price, or be zero for a credit purchase.',
+      );
+      return;
+    }
+
+    const paidAmount = isUnpaidCreditPurchase ? 0 : enteredPaidAmount;
     const purchase = {
       PurchaseID: editingPurchaseID ?? 0,
       PurchaseType: purchaseType,
@@ -701,7 +723,9 @@ function PurchasePage() {
       Remarks: remarks.trim(),
       TotalAmount: totalAmount,
       PaidAmount: paidAmount,
-      RemainingAmount: Math.max(totalAmount - paidAmount, 0),
+      RemainingAmount: totalAmount - paidAmount,
+      CashAmount: parsedCashAmount,
+      OnlineAmount: parsedOnlineAmount,
       Items: purchaseItems.map((item) => ({
         ItemID: Number(item.modelID),
         RamRomID: Number(item.ramRomID),
@@ -763,6 +787,73 @@ function PurchasePage() {
     }
   };
 
+  const deletePurchase = async (purchase) => {
+    if (isDeletingPurchaseID !== null) {
+      return;
+    }
+
+    if (!window.confirm('Are you sure you want to Delete?')) {
+      return;
+    }
+
+    setPurchaseDeleteError('');
+    setPurchaseDeleteMessage('');
+
+    if (
+      typeof connString !== 'string'
+      || !connString.trim()
+      || !Number.isFinite(userID)
+    ) {
+      setPurchaseDeleteError('Unable to delete purchase. Please sign in again.');
+      return;
+    }
+
+    setIsDeletingPurchaseID(purchase.purchaseID);
+    try {
+      const params = new URLSearchParams({
+        PurchaseID: String(purchase.purchaseID),
+        UserID: String(userID),
+      });
+      const response = await fetch(
+        `https://api.azkopos.com/Purchase/DeletePurchase?${params.toString()}`,
+        {
+          method: 'POST',
+          headers: {
+            ConnectionString: connString,
+          },
+        },
+      );
+
+      if (!response.ok) {
+        throw new Error('Purchase delete request failed.');
+      }
+
+      const result = await response.json();
+      if (!result || typeof result.status !== 'boolean') {
+        throw new Error('Purchase delete response is invalid.');
+      }
+
+      if (!result.status) {
+        throw new Error(
+          typeof result.message === 'string' && result.message
+            ? result.message
+            : 'Unable to delete purchase.',
+        );
+      }
+
+      setPurchases((currentPurchases) => currentPurchases.filter(
+        (currentPurchase) => currentPurchase.purchaseID !== purchase.purchaseID,
+      ));
+      setPurchaseDeleteMessage(result.message || 'Purchase deleted successfully.');
+    } catch (error) {
+      setPurchaseDeleteError(
+        error instanceof Error ? error.message : 'Unable to delete purchase. Please try again.',
+      );
+    } finally {
+      setIsDeletingPurchaseID(null);
+    }
+  };
+
   return (
     <div className={`section-page purchase-page${isAddingPurchase ? ' is-adding-purchase' : ''}`} data-testid="purchase-page">
       <h1>Transactions / Purchase</h1>
@@ -795,6 +886,12 @@ function PurchasePage() {
             <span aria-hidden="true">＋</span> Add Purchase
           </button>
         </div>
+        {purchaseDeleteError && (
+          <p className="purchase-item-error" role="alert">{purchaseDeleteError}</p>
+        )}
+        {purchaseDeleteMessage && (
+          <p role="status">{purchaseDeleteMessage}</p>
+        )}
         {purchaseLoadError && (
           <p className="purchase-item-error" role="alert">
             {purchaseLoadError}{' '}
@@ -849,8 +946,13 @@ function PurchasePage() {
                     <button
                       className="purchase-detail-icon-button purchase-detail-delete-button"
                       type="button"
-                      aria-label={`Delete purchase ${purchase.purchaseID}`}
-                      onClick={() => window.confirm('Are you sure you want to Delete?')}
+                      aria-label={
+                        isDeletingPurchaseID === purchase.purchaseID
+                          ? `Deleting purchase ${purchase.purchaseID}`
+                          : `Delete purchase ${purchase.purchaseID}`
+                      }
+                      disabled={isDeletingPurchaseID !== null}
+                      onClick={() => deletePurchase(purchase)}
                     >
                       <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                         <polyline points="3 6 5 6 21 6" />
@@ -914,6 +1016,7 @@ function PurchasePage() {
                   name="party-type"
                   value="supplier"
                   checked={partyType === 'supplier'}
+                  disabled={editingPurchaseID !== null}
                   onChange={() => setPartyType('supplier')}
                 />
                 Supplier
@@ -924,6 +1027,7 @@ function PurchasePage() {
                   name="party-type"
                   value="walking"
                   checked={partyType === 'walking'}
+                  disabled={editingPurchaseID !== null}
                   onChange={() => setPartyType('walking')}
                 />
                 Walking
@@ -1157,6 +1261,7 @@ function PurchasePage() {
             <div className="purchase-field purchase-item-search">
               <label htmlFor="purchase-item">Item</label>
               <div className="purchase-model-combobox">
+                <span className="purchase-search-icon" aria-hidden="true">⌕</span>
                 <input
                   ref={modelInputRef}
                   id="purchase-item"
@@ -1463,11 +1568,11 @@ function PurchasePage() {
         <div className="purchase-total-fields">
           <div className="purchase-total-row">
             <label htmlFor="purchase-cash">Cash Amount</label>
-            <div className="purchase-amount-input"><span>PKR</span><input id="purchase-cash" type="text" inputMode="decimal" value={cashAmount} onChange={(event) => updateOnlineAmountFromCash(event.target.value)} /></div>
+            <div className="purchase-amount-input"><span>PKR</span><input id="purchase-cash" type="number" inputMode="decimal" min="0" step="any" value={cashAmount} onChange={(event) => updateOnlineAmountFromCash(event.target.value)} disabled={isCreditPurchase} /></div>
           </div>
           <div className="purchase-total-row">
             <label htmlFor="purchase-online">Online Transfer Amount</label>
-            <div className="purchase-amount-input"><span>PKR</span><input id="purchase-online" type="text" inputMode="decimal" value={onlineAmount} onChange={(event) => updateCashAmountFromOnline(event.target.value)} /></div>
+            <div className="purchase-amount-input"><span>PKR</span><input id="purchase-online" type="number" inputMode="decimal" min="0" step="any" value={onlineAmount} onChange={(event) => updateCashAmountFromOnline(event.target.value)} disabled={isCreditPurchase} /></div>
           </div>
         </div>
 

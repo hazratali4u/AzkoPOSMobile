@@ -50,6 +50,7 @@
 .purchase-supplier-option:hover, .purchase-supplier-option.is-active { background: #f0f4ff; }
 .purchase-supplier-no-options { color: var(--muted); }
 .purchase-model-combobox { position: relative; }
+.purchase-model-combobox > input { padding-left: 36px; }
 .purchase-model-options { position: absolute; z-index: 10; top: calc(100% + 2px); right: 0; left: 0; max-height: 240px; overflow-y: auto; border: 1px solid #d9deea; border-radius: 4px; background: #fff; box-shadow: 0 4px 10px rgb(0 0 0 / 12%); }
 .purchase-model-option, .purchase-model-no-options { padding: 10px 12px; color: var(--ink); font-size: 13px; }
 .purchase-model-option { cursor: pointer; }
