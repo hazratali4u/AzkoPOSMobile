@@ -2,12 +2,17 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useUser } from '../UserContext';
 import '../css/POSPage.css';
 
+function formatCurrencyAmount(value) {
+  const formattedValue = value.toFixed(2);
+  return formattedValue.endsWith('.00') ? formattedValue.slice(0, -3) : formattedValue;
+}
+
 function formatSaleDate(value) {
   if (!value) {
     return '';
   }
 
-  const [year, month, day] = value.split('-').map(Number);
+  const [year, month, day] = value.split('T')[0].split('-').map(Number);
   const monthName = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][month - 1];
   return monthName ? `${String(day).padStart(2, '0')}-${monthName}-${year}` : '';
 }
@@ -23,10 +28,38 @@ function getCurrentDateValue() {
 function POSPage() {
   const user = useUser();
   const connString = user && user.connString;
+  const userID = user && user.userID;
+  const roleID = user && user.roleID;
   const saleDatePickerRef = useRef(null);
+  const salePriceInputRefs = useRef(new Map());
+  const saleDetailRequestRef = useRef(0);
   const [isAddingSale, setIsAddingSale] = useState(false);
+  const [editingSaleID, setEditingSaleID] = useState(null);
   const [saleDate, setSaleDate] = useState(getCurrentDateValue);
+  const [customerName, setCustomerName] = useState('');
+  const [customerContact, setCustomerContact] = useState('');
+  const [billBookNo, setBillBookNo] = useState('');
+  const [remarks, setRemarks] = useState('');
+  const [isSavingSale, setIsSavingSale] = useState(false);
+  const [saleSaveError, setSaleSaveError] = useState('');
+  const [saleSaveMessage, setSaleSaveMessage] = useState('');
+  const [saleDetailLoadError, setSaleDetailLoadError] = useState('');
+  const [isLoadingSaleDetails, setIsLoadingSaleDetails] = useState(false);
   const [saleSearch, setSaleSearch] = useState('');
+  const [sales, setSales] = useState([]);
+  const [isLoadingSales, setIsLoadingSales] = useState(false);
+  const [saleLoadError, setSaleLoadError] = useState('');
+  const [reloadSalesKey, setReloadSalesKey] = useState(0);
+  const [isDeletingSaleID, setIsDeletingSaleID] = useState(null);
+  const [items, setItems] = useState([]);
+  const [isLoadingItems, setIsLoadingItems] = useState(false);
+  const [itemLoadError, setItemLoadError] = useState('');
+  const [reloadItemsKey, setReloadItemsKey] = useState(0);
+  const [itemSearch, setItemSearch] = useState('');
+  const [isItemDropdownOpen, setIsItemDropdownOpen] = useState(false);
+  const [activeItemIndex, setActiveItemIndex] = useState(0);
+  const [saleItems, setSaleItems] = useState([]);
+  const [salePriceToFocus, setSalePriceToFocus] = useState(null);
   const [customers, setCustomers] = useState([]);
   const [isLoadingCustomers, setIsLoadingCustomers] = useState(false);
   const [customerLoadError, setCustomerLoadError] = useState('');
@@ -38,6 +71,175 @@ function POSPage() {
   const [isCreditSale, setIsCreditSale] = useState(false);
   const [cashAmount, setCashAmount] = useState('0');
   const [onlineAmount, setOnlineAmount] = useState('0');
+  const totalSalePrice = useMemo(() => {
+    const total = saleItems.reduce((sum, item) => {
+      const salePrice = Number(item.salePrice);
+      return Number.isFinite(salePrice) ? sum + salePrice : sum;
+    }, 0);
+    return Number(total.toFixed(2));
+  }, [saleItems]);
+
+  useEffect(() => {
+    if (isAddingSale) {
+      return undefined;
+    }
+
+    let isActive = true;
+
+    async function loadSales() {
+      setSales([]);
+      setSaleLoadError('');
+
+      if (
+        typeof connString !== 'string'
+        || !connString.trim()
+        || !Number.isFinite(userID)
+        || !Number.isFinite(roleID)
+      ) {
+        setIsLoadingSales(false);
+        setSaleLoadError('Unable to load sales. Please sign in again.');
+        return;
+      }
+
+      setIsLoadingSales(true);
+      try {
+        const params = new URLSearchParams({
+          UserID: String(userID),
+          TypeID: String(roleID === 1 ? 1 : 2),
+        });
+        const response = await fetch(
+          `https://api.azkopos.com/POS/GetSaleData?${params.toString()}`,
+          {
+            method: 'GET',
+            headers: {
+              ConnectionString: connString,
+            },
+          },
+        );
+
+        if (!response.ok) {
+          throw new Error('Sale request failed.');
+        }
+
+        const data = await response.json();
+        if (!Array.isArray(data) || data.some((sale) => (
+          !sale
+          || !Number.isFinite(sale.saleID)
+          || typeof sale.saleDate !== 'string'
+          || typeof sale.customerName !== 'string'
+          || typeof sale.partyType !== 'string'
+          || typeof sale.modelNames !== 'string'
+          || !Number.isFinite(sale.totalAmount)
+        ))) {
+          throw new Error('Sale response is invalid.');
+        }
+
+        if (isActive) {
+          setSales(data);
+        }
+      } catch {
+        if (isActive) {
+          setSaleLoadError('Unable to load sales. Please try again.');
+        }
+      } finally {
+        if (isActive) {
+          setIsLoadingSales(false);
+        }
+      }
+    }
+
+    loadSales();
+    return () => {
+      isActive = false;
+    };
+  }, [connString, isAddingSale, reloadSalesKey, roleID, userID]);
+
+  useEffect(() => {
+    if (!isAddingSale) {
+      return undefined;
+    }
+
+    let isActive = true;
+
+    async function loadItems() {
+      setItems([]);
+      setItemLoadError('');
+
+      if (typeof connString !== 'string' || !connString.trim()) {
+        setIsLoadingItems(false);
+        setItemLoadError('Unable to load items. Please sign in again.');
+        return;
+      }
+
+      setIsLoadingItems(true);
+      try {
+        const response = await fetch('https://api.azkopos.com/POS/GetItem', {
+          method: 'GET',
+          headers: {
+            ConnectionString: connString,
+          },
+        });
+
+        if (!response.ok) {
+          throw new Error('Item request failed.');
+        }
+
+        const data = await response.json();
+        if (!Array.isArray(data) || data.some((item) => (
+          !item
+          || !Number.isFinite(item.purchaseDetailID)
+          || typeof item.itemName !== 'string'
+          || !Number.isFinite(item.salePrice)
+        ))) {
+          throw new Error('Item response is invalid.');
+        }
+
+        if (isActive) {
+          setItems(data);
+        }
+      } catch {
+        if (isActive) {
+          setItemLoadError('Unable to load items. Please try again.');
+        }
+      } finally {
+        if (isActive) {
+          setIsLoadingItems(false);
+        }
+      }
+    }
+
+    loadItems();
+    return () => {
+      isActive = false;
+    };
+  }, [connString, isAddingSale, reloadItemsKey]);
+
+  useEffect(() => {
+    if (isCreditSale) {
+      setCashAmount('0');
+      setOnlineAmount('0');
+      return;
+    }
+
+    const parsedOnlineAmount = Number(onlineAmount);
+    const nextOnlineAmount = Number.isFinite(parsedOnlineAmount)
+      ? Math.min(Math.max(parsedOnlineAmount, 0), totalSalePrice)
+      : 0;
+    setOnlineAmount(formatCurrencyAmount(nextOnlineAmount));
+    setCashAmount(formatCurrencyAmount(totalSalePrice - nextOnlineAmount));
+  }, [isCreditSale, onlineAmount, totalSalePrice]);
+
+  useEffect(() => {
+    if (salePriceToFocus === null) {
+      return;
+    }
+
+    const salePriceInput = salePriceInputRefs.current.get(salePriceToFocus);
+    if (salePriceInput) {
+      salePriceInput.focus();
+      setSalePriceToFocus(null);
+    }
+  }, [saleItems, salePriceToFocus]);
 
   useEffect(() => {
     if (!isAddingSale) {
@@ -108,6 +310,36 @@ function POSPage() {
     const query = customerSearch.trim().toLowerCase();
     return customerOptions.filter((customer) => customer.name.toLowerCase().includes(query));
   }, [customerOptions, customerSearch]);
+  const filteredItems = useMemo(() => {
+    const query = itemSearch.trim().toLowerCase();
+    return items.filter((item) => (
+      !saleItems.some((saleItem) => saleItem.purchaseDetailID === item.purchaseDetailID)
+      && item.itemName.toLowerCase().includes(query)
+    ));
+  }, [items, itemSearch, saleItems]);
+  const filteredSales = useMemo(() => {
+    const query = saleSearch.trim().toLowerCase();
+    if (!query) {
+      return sales;
+    }
+
+    return sales.filter((sale) => (
+      [
+        sale.saleID,
+        sale.saleDate,
+        sale.customerName,
+        sale.customerContact,
+        sale.billBookNo,
+        sale.remarks,
+        sale.partyType,
+        sale.totalAmount,
+        sale.modelNames,
+        sale.cashAmount,
+        sale.onlineAmount,
+        sale.remainingAmount,
+      ].some((value) => String(value ?? '').toLowerCase().includes(query))
+    ));
+  }, [sales, saleSearch]);
   const selectedCustomerName = customerOptions.find(
     (customer) => customer.id === selectedCustomer,
   )?.name || '';
@@ -124,6 +356,49 @@ function POSPage() {
     }
   }
 
+  function addSaleItem(item) {
+    setSalePriceToFocus(item.purchaseDetailID);
+    setSaleItems((currentItems) => {
+      if (currentItems.some((saleItem) => saleItem.purchaseDetailID === item.purchaseDetailID)) {
+        return currentItems;
+      }
+
+      return [...currentItems, {
+        saleDetailID: 0,
+        purchaseDetailID: item.purchaseDetailID,
+        itemName: item.itemName,
+        salePrice: String(item.salePrice),
+      }];
+    });
+    setItemSearch('');
+    setActiveItemIndex(0);
+    setIsItemDropdownOpen(false);
+  }
+
+  function updateSaleItemPrice(purchaseDetailID, salePrice) {
+    setSaleItems((currentItems) => currentItems.map((item) => (
+      item.purchaseDetailID === purchaseDetailID ? { ...item, salePrice } : item
+    )));
+  }
+
+  function updateCashAmountFromInput(value) {
+    const parsedAmount = Number(value);
+    const nextCashAmount = Number.isFinite(parsedAmount)
+      ? Math.min(Math.max(parsedAmount, 0), totalSalePrice)
+      : 0;
+    setCashAmount(formatCurrencyAmount(nextCashAmount));
+    setOnlineAmount(formatCurrencyAmount(totalSalePrice - nextCashAmount));
+  }
+
+  function updateOnlineAmountFromInput(value) {
+    const parsedAmount = Number(value);
+    const nextOnlineAmount = Number.isFinite(parsedAmount)
+      ? Math.min(Math.max(parsedAmount, 0), totalSalePrice)
+      : 0;
+    setOnlineAmount(formatCurrencyAmount(nextOnlineAmount));
+    setCashAmount(formatCurrencyAmount(totalSalePrice - nextOnlineAmount));
+  }
+
   function handleCreditSaleChange(event) {
     const isCredit = event.target.checked;
     setIsCreditSale(isCredit);
@@ -131,9 +406,290 @@ function POSPage() {
     setOnlineAmount(isCredit ? '0' : '');
   }
 
+  function resetSaleForm() {
+    setEditingSaleID(null);
+    setSaleDate(getCurrentDateValue());
+    setCustomerName('');
+    setCustomerContact('');
+    setBillBookNo('');
+    setRemarks('');
+    setSaleItems([]);
+    setSelectedCustomer('');
+    setIsCreditSale(false);
+    setCashAmount('0');
+    setOnlineAmount('0');
+    setSaleDetailLoadError('');
+    setIsLoadingSaleDetails(false);
+  }
+
+  async function editSale(sale) {
+    const requestID = ++saleDetailRequestRef.current;
+    resetSaleForm();
+    setEditingSaleID(sale.saleID);
+    setSaleDate(sale.saleDate.slice(0, 10));
+    setCustomerName(sale.customerName);
+    setCustomerContact(sale.customerContact || '');
+    setBillBookNo(sale.billBookNo || '');
+    setRemarks(sale.remarks || '');
+    setSelectedCustomer(String(sale.customerID));
+    setCashAmount(formatCurrencyAmount(Number(sale.cashAmount) || 0));
+    setOnlineAmount(formatCurrencyAmount(Number(sale.onlineAmount) || 0));
+    setIsCreditSale(
+      sale.remainingAmount > 0
+      && Number(sale.cashAmount) === 0
+      && Number(sale.onlineAmount) === 0,
+    );
+    setSaleSaveError('');
+    setSaleSaveMessage('');
+    setSaleDetailLoadError('');
+    setIsLoadingSaleDetails(true);
+    setIsAddingSale(true);
+
+    try {
+      if (typeof connString !== 'string' || !connString.trim()) {
+        throw new Error('Unable to load sale items. Please sign in again.');
+      }
+
+      const params = new URLSearchParams({ SaleID: String(sale.saleID) });
+      const response = await fetch(
+        `https://api.azkopos.com/POS/GetSaleDetail?${params.toString()}`,
+        {
+          method: 'GET',
+          headers: {
+            ConnectionString: connString,
+          },
+        },
+      );
+
+      if (!response.ok) {
+        throw new Error('Sale detail request failed.');
+      }
+
+      const data = await response.json();
+      if (!Array.isArray(data) || data.some((item) => (
+        !item
+        || !Number.isFinite(item.saleDetailID)
+        || !Number.isFinite(item.purchaseDetailID)
+        || !Number.isFinite(item.salePrice)
+      ))) {
+        throw new Error('Sale detail response is invalid.');
+      }
+
+      if (requestID === saleDetailRequestRef.current) {
+        setSaleItems(data.map((item) => ({
+          saleDetailID: item.saleDetailID,
+          purchaseDetailID: item.purchaseDetailID,
+          itemName: item.itemName || item.modelName || '',
+          salePrice: String(item.salePrice),
+        })));
+      }
+    } catch (error) {
+      if (requestID === saleDetailRequestRef.current) {
+        setSaleDetailLoadError(
+          error instanceof Error ? error.message : 'Unable to load sale items. Please try again.',
+        );
+      }
+    } finally {
+      if (requestID === saleDetailRequestRef.current) {
+        setIsLoadingSaleDetails(false);
+      }
+    }
+  }
+
+  async function handleSaveSale() {
+    setSaleSaveError('');
+    setSaleSaveMessage('');
+
+    if (
+      typeof connString !== 'string'
+      || !connString.trim()
+      || !Number.isFinite(userID)
+    ) {
+      setSaleSaveError('Unable to save sale. Please sign in again.');
+      return;
+    }
+
+    const customerID = Number(selectedCustomer);
+    if (!Number.isFinite(customerID) || !saleDate || saleItems.length === 0) {
+      setSaleSaveError('Select a customer, sale date, and at least one item.');
+      return;
+    }
+
+    const saleItemPayload = saleItems.map((item) => ({
+      SaleDetailID: item.saleDetailID,
+      PurchaseDetailID: item.purchaseDetailID,
+      SalePrice: Number(item.salePrice),
+    }));
+    if (saleItemPayload.some((item) => !Number.isFinite(item.SalePrice) || item.SalePrice < 0)) {
+      setSaleSaveError('Enter a valid sale price for each item.');
+      return;
+    }
+
+    const totalAmount = Number(saleItemPayload.reduce((sum, item) => sum + item.SalePrice, 0).toFixed(2));
+    const parsedCashAmount = Number(cashAmount);
+    const parsedOnlineAmount = Number(onlineAmount);
+    if (
+      !Number.isFinite(parsedCashAmount)
+      || !Number.isFinite(parsedOnlineAmount)
+      || parsedCashAmount < 0
+      || parsedOnlineAmount < 0
+    ) {
+      setSaleSaveError('Enter valid cash and online transfer amounts.');
+      return;
+    }
+
+    const paidAmount = parsedCashAmount + parsedOnlineAmount;
+    if (
+      Math.round(paidAmount * 100) !== Math.round(totalAmount * 100)
+      && !(isCreditSale && paidAmount === 0)
+    ) {
+      setSaleSaveError('Cash and online transfer amounts must equal the total sale price, or be zero for a credit sale.');
+      return;
+    }
+
+    const sale = {
+      SaleID: editingSaleID || 0,
+      CustomerID: customerID,
+      SaleDate: saleDate,
+      CashAmount: parsedCashAmount,
+      OnlineAmount: parsedOnlineAmount,
+      Remarks: remarks.trim(),
+      CustomerName: isCustomerWithDetails ? customerName.trim() : selectedCustomerName,
+      CustomerContact: isCustomerWithDetails ? customerContact.trim() : '',
+      BillBookNo: isCustomerWithDetails ? billBookNo.trim() : '',
+      TotalAmount: totalAmount,
+      PaidAmount: paidAmount,
+      RemainingAmount: totalAmount - paidAmount,
+      Items: saleItemPayload,
+    };
+
+    setIsSavingSale(true);
+    try {
+      const response = await fetch('https://api.azkopos.com/POS/InsertUpdateSale', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ConnectionString: connString,
+        },
+        body: JSON.stringify({
+          UserID: userID,
+          TypeID: editingSaleID === null ? 1 : 2,
+          JsonString: JSON.stringify(sale),
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error('Sale save request failed. Please try again.');
+      }
+
+      const result = await response.json();
+      if (!result || typeof result.status !== 'boolean') {
+        throw new Error('Sale response is invalid. Please try again.');
+      }
+
+      if (!result.status) {
+        setSaleSaveError(
+          typeof result.message === 'string' && result.message
+            ? result.message
+            : 'Unable to save sale.',
+        );
+        return;
+      }
+
+      setSaleSaveMessage(result.message || 'Sale saved successfully.');
+      setSaleItems([]);
+      setSaleDate(getCurrentDateValue());
+      setSelectedCustomer('');
+      setCustomerName('');
+      setCustomerContact('');
+      setBillBookNo('');
+      setRemarks('');
+      setIsCreditSale(false);
+      setCashAmount('0');
+      setOnlineAmount('0');
+      setEditingSaleID(null);
+      setIsAddingSale(false);
+      setReloadSalesKey((currentKey) => currentKey + 1);
+    } catch (error) {
+      setSaleSaveError(
+        error instanceof Error ? error.message : 'Unable to save sale. Please try again.',
+      );
+    } finally {
+      setIsSavingSale(false);
+    }
+  }
+
+  async function deleteSale(sale) {
+    if (!window.confirm('Are you sure you want to Delete?')) {
+      return;
+    }
+
+    setSaleSaveError('');
+    setSaleSaveMessage('');
+
+    if (isDeletingSaleID !== null) {
+      return;
+    }
+
+    if (
+      typeof connString !== 'string'
+      || !connString.trim()
+      || !Number.isFinite(userID)
+    ) {
+      setSaleSaveError('Unable to delete sale. Please sign in again.');
+      return;
+    }
+
+    setIsDeletingSaleID(sale.saleID);
+    try {
+      const params = new URLSearchParams({
+        SaleID: String(sale.saleID),
+        UserID: String(userID),
+      });
+      const response = await fetch(
+        `https://api.azkopos.com/POS/DeleteSale?${params.toString()}`,
+        {
+          method: 'POST',
+          headers: {
+            ConnectionString: connString,
+          },
+        },
+      );
+
+      if (!response.ok) {
+        throw new Error('Sale delete request failed.');
+      }
+
+      const result = await response.json();
+      if (!result || typeof result.status !== 'boolean') {
+        throw new Error('Sale delete response is invalid.');
+      }
+
+      if (!result.status) {
+        throw new Error(
+          typeof result.message === 'string' && result.message
+            ? result.message
+            : 'Unable to delete sale.',
+        );
+      }
+
+      setSales((currentSales) => currentSales.filter(
+        (currentSale) => currentSale.saleID !== sale.saleID,
+      ));
+      setSaleSaveMessage(result.message || 'Sale deleted successfully.');
+    } catch (error) {
+      setSaleSaveError(
+        error instanceof Error ? error.message : 'Unable to delete sale. Please try again.',
+      );
+    } finally {
+      setIsDeletingSaleID(null);
+    }
+  }
+
   return (
     <div className={`section-page pos-page${isAddingSale ? ' is-adding-sale' : ''}`} data-testid="pos-page">
       <h1>Transactions / POS</h1>
+      {saleSaveMessage && <p role="status">{saleSaveMessage}</p>}
 
       {!isAddingSale ? (
         <section className="pos-card" aria-label="Sales list">
@@ -148,11 +704,23 @@ function POSPage() {
                 onChange={(event) => setSaleSearch(event.target.value)}
               />
             </label>
-            <button className="pos-add-button" type="button" onClick={() => setIsAddingSale(true)}>
+            <button
+              className="pos-add-button"
+              type="button"
+              onClick={() => {
+                saleDetailRequestRef.current += 1;
+                resetSaleForm();
+                setSaleSaveMessage('');
+                setSaleSaveError('');
+                setIsAddingSale(true);
+              }}
+              disabled={isDeletingSaleID !== null}
+            >
               <span aria-hidden="true">＋</span> Add Sale
             </button>
           </div>
 
+          {saleSaveError && <p className="pos-customer-load-error" role="alert">{saleSaveError}</p>}
           <div className="pos-table-wrap">
             <table className="pos-table">
               <thead>
@@ -167,13 +735,65 @@ function POSPage() {
                 </tr>
               </thead>
               <tbody>
-                <tr>
-                  <td colSpan="7" className="pos-empty-state" role="status">
-                    <span className="pos-empty-icon" aria-hidden="true">▤</span>
-                    <strong>{saleSearch.trim() ? 'No matching sales' : 'No sales yet'}</strong>
-                    <span>{saleSearch.trim() ? 'Try another search.' : 'Recorded sales will appear here.'}</span>
-                  </td>
-                </tr>
+                {isLoadingSales ? (
+                  <tr>
+                    <td colSpan="7" className="pos-empty-state" role="status">Loading sales...</td>
+                  </tr>
+                ) : saleLoadError ? (
+                  <tr>
+                    <td colSpan="7" className="pos-empty-state" role="alert">{saleLoadError}</td>
+                  </tr>
+                ) : filteredSales.length > 0 ? filteredSales.map((sale) => (
+                  <tr key={sale.saleID}>
+                    <td data-label="Sale ID">{sale.saleID}</td>
+                    <td data-label="Party Type">{sale.partyType}</td>
+                    <td data-label="Customer Name">{sale.customerName}</td>
+                    <td data-label="Total Amount">{formatCurrencyAmount(sale.totalAmount)}</td>
+                    <td data-label="Item">{sale.modelNames}</td>
+                    <td data-label="Edit">
+                      <button
+                        className="pos-detail-icon-button pos-detail-edit-button"
+                        type="button"
+                        aria-label={`Edit sale ${sale.saleID}`}
+                        disabled={isDeletingSaleID !== null}
+                        onClick={() => editSale(sale)}
+                      >
+                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+                          <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+                        </svg>
+                      </button>
+                    </td>
+                    <td data-label="Delete">
+                      <button
+                        className="pos-detail-icon-button pos-detail-delete-button"
+                        type="button"
+                        aria-label={
+                          isDeletingSaleID === sale.saleID
+                            ? `Deleting sale ${sale.saleID}`
+                            : `Delete sale ${sale.saleID}`
+                        }
+                        disabled={isDeletingSaleID !== null}
+                        onClick={() => deleteSale(sale)}
+                      >
+                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                          <polyline points="3 6 5 6 21 6" />
+                          <path d="M19 6l-1 14H6L5 6" />
+                          <path d="M10 11v6M14 11v6" />
+                          <path d="M9 6V4h6v2" />
+                        </svg>
+                      </button>
+                    </td>
+                  </tr>
+                )) : (
+                  <tr>
+                    <td colSpan="7" className="pos-empty-state" role="status">
+                      <span className="pos-empty-icon" aria-hidden="true">▤</span>
+                      <strong>{saleSearch.trim() ? 'No matching sales' : 'No sales yet'}</strong>
+                      <span>{saleSearch.trim() ? 'Try another search.' : 'Recorded sales will appear here.'}</span>
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
@@ -283,15 +903,33 @@ function POSPage() {
                 <>
                   <div className="pos-field">
                     <label htmlFor="pos-customer-name">Customer Name</label>
-                    <input id="pos-customer-name" type="text" placeholder="Walking Customer Name" />
+                    <input
+                      id="pos-customer-name"
+                      type="text"
+                      placeholder="Walking Customer Name"
+                      value={customerName}
+                      onChange={(event) => setCustomerName(event.target.value)}
+                    />
                   </div>
                   <div className="pos-field">
                     <label htmlFor="pos-customer-contact">Customer Contact No</label>
-                    <input id="pos-customer-contact" type="tel" placeholder="Walking Customer Contact No" />
+                    <input
+                      id="pos-customer-contact"
+                      type="tel"
+                      placeholder="Walking Customer Contact No"
+                      value={customerContact}
+                      onChange={(event) => setCustomerContact(event.target.value)}
+                    />
                   </div>
                   <div className="pos-field">
                     <label htmlFor="pos-bill-book">Bill Book No</label>
-                    <input id="pos-bill-book" type="text" placeholder="Bill Book No" />
+                    <input
+                      id="pos-bill-book"
+                      type="text"
+                      placeholder="Bill Book No"
+                      value={billBookNo}
+                      onChange={(event) => setBillBookNo(event.target.value)}
+                    />
                   </div>
                 </>
               )}
@@ -333,6 +971,15 @@ function POSPage() {
                   />
                 </div>
               </div>
+              <div className="pos-field">
+                <label htmlFor="pos-sale-remarks">Remarks</label>
+                <input
+                  id="pos-sale-remarks"
+                  type="text"
+                  value={remarks}
+                  onChange={(event) => setRemarks(event.target.value)}
+                />
+              </div>
               {!isCustomerWithDetails && (
                 <div className="pos-credit-field">
                   <label htmlFor="pos-credit">Credit</label>
@@ -351,14 +998,95 @@ function POSPage() {
             <div className="pos-item-entry-grid">
               <div className="pos-field">
                 <label htmlFor="pos-search-item">Item</label>
-                <div className="pos-search-wrap">
+                <div className="pos-item-combobox">
                   <span className="pos-search-icon" aria-hidden="true">⌕</span>
                   <input
                     id="pos-search-item"
-                    type="search"
-                    placeholder="Search Model, RamRom, IMEI"
+                    type="text"
+                    role="combobox"
+                    autoComplete="off"
+                    placeholder={isLoadingItems ? 'Loading items...' : 'Search Model, RamRom, IMEI'}
+                    value={itemSearch}
+                    aria-autocomplete="list"
+                    aria-controls="pos-item-options"
+                    aria-expanded={isItemDropdownOpen}
+                    aria-activedescendant={
+                      isItemDropdownOpen && filteredItems[activeItemIndex]
+                        ? `pos-item-option-${filteredItems[activeItemIndex].purchaseDetailID}`
+                        : undefined
+                    }
+                    onFocus={() => {
+                      setItemSearch('');
+                      setActiveItemIndex(0);
+                      setIsItemDropdownOpen(true);
+                    }}
+                    onBlur={() => setIsItemDropdownOpen(false)}
+                    onChange={(event) => {
+                      setItemSearch(event.target.value);
+                      setActiveItemIndex(0);
+                      setIsItemDropdownOpen(true);
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === 'ArrowDown') {
+                        event.preventDefault();
+                        setIsItemDropdownOpen(true);
+                        setActiveItemIndex((index) => (
+                          filteredItems.length ? Math.min(index + 1, filteredItems.length - 1) : 0
+                        ));
+                      } else if (event.key === 'ArrowUp') {
+                        event.preventDefault();
+                        setIsItemDropdownOpen(true);
+                        setActiveItemIndex((index) => Math.max(index - 1, 0));
+                      } else if (
+                        event.key === 'Enter'
+                        && isItemDropdownOpen
+                        && filteredItems[activeItemIndex]
+                      ) {
+                        event.preventDefault();
+                        addSaleItem(filteredItems[activeItemIndex]);
+                      } else if (event.key === 'Escape') {
+                        setIsItemDropdownOpen(false);
+                        setItemSearch('');
+                      }
+                    }}
+                    disabled={isLoadingItems}
                   />
+                  {isItemDropdownOpen && (
+                    <div
+                      id="pos-item-options"
+                      className="pos-item-options"
+                      role="listbox"
+                      aria-label="Items"
+                      onMouseDown={(event) => event.preventDefault()}
+                    >
+                      {filteredItems.length > 0 ? filteredItems.map((item, index) => (
+                        <div
+                          id={`pos-item-option-${item.purchaseDetailID}`}
+                          key={item.purchaseDetailID}
+                          className={`pos-item-option${index === activeItemIndex ? ' is-active' : ''}`}
+                          role="option"
+                          aria-selected="false"
+                          onMouseEnter={() => setActiveItemIndex(index)}
+                          onClick={() => addSaleItem(item)}
+                        >
+                          {item.itemName}
+                        </div>
+                      )) : (
+                        <div className="pos-item-no-options" role="status">
+                          {isLoadingItems ? 'Loading items...' : 'No items found.'}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
+                {itemLoadError && (
+                  <span className="pos-customer-load-error" role="alert">
+                    {itemLoadError}{' '}
+                    <button type="button" onClick={() => setReloadItemsKey((key) => key + 1)}>
+                      Retry
+                    </button>
+                  </span>
+                )}
               </div>
             </div>
 
@@ -367,17 +1095,65 @@ function POSPage() {
                 <thead>
                   <tr>
                     <th scope="col">Item</th>
-                    <th scope="col">IMEI</th>
                     <th scope="col">Sale Price</th>
                     <th scope="col">Delete</th>
                   </tr>
                 </thead>
                 <tbody>
-                  <tr>
-                    <td colSpan="4" className="pos-detail-empty" role="status">
-                      Items added to this sale will appear here.
-                    </td>
-                  </tr>
+                  {saleItems.length > 0 ? saleItems.map((item) => (
+                    <tr key={item.purchaseDetailID}>
+                      <td data-label="Item">{item.itemName}</td>
+                      <td data-label="Sale Price">
+                        <input
+                          ref={(element) => {
+                            if (element) {
+                              salePriceInputRefs.current.set(item.purchaseDetailID, element);
+                            } else {
+                              salePriceInputRefs.current.delete(item.purchaseDetailID);
+                            }
+                          }}
+                          className="pos-detail-price-input"
+                          type="text"
+                          inputMode="decimal"
+                          placeholder="0.00"
+                          aria-label={`Sale Price for ${item.itemName}`}
+                          value={item.salePrice}
+                          onFocus={(event) => event.currentTarget.select()}
+                          onChange={(event) => {
+                            const { value } = event.target;
+                            if (/^\d*\.?\d*$/.test(value)) {
+                              updateSaleItemPrice(item.purchaseDetailID, value);
+                            }
+                          }}
+                        />
+                      </td>
+                      <td data-label="Delete">
+                        <button
+                          className="pos-detail-icon-button pos-detail-delete-button"
+                          type="button"
+                          aria-label={`Delete ${item.itemName}`}
+                          onClick={() => setSaleItems((currentItems) => (
+                            currentItems.filter((saleItem) => (
+                              saleItem.purchaseDetailID !== item.purchaseDetailID
+                            ))
+                          ))}
+                        >
+                          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                            <polyline points="3 6 5 6 21 6" />
+                            <path d="M19 6l-1 14H6L5 6" />
+                            <path d="M10 11v6M14 11v6" />
+                            <path d="M9 6V4h6v2" />
+                          </svg>
+                        </button>
+                      </td>
+                    </tr>
+                  )) : (
+                    <tr>
+                      <td colSpan="3" className="pos-detail-empty" role="status">
+                        Items added to this sale will appear here.
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>
@@ -393,9 +1169,10 @@ function POSPage() {
                   type="number"
                   inputMode="decimal"
                   min="0"
+                  max={totalSalePrice}
                   step="any"
                   value={cashAmount}
-                  onChange={(event) => setCashAmount(event.target.value)}
+                  onChange={(event) => updateCashAmountFromInput(event.target.value)}
                   disabled={isCreditSale}
                 />
               </div>
@@ -409,18 +1186,38 @@ function POSPage() {
                   type="number"
                   inputMode="decimal"
                   min="0"
+                  max={totalSalePrice}
                   step="any"
                   value={onlineAmount}
-                  onChange={(event) => setOnlineAmount(event.target.value)}
+                  onChange={(event) => updateOnlineAmountFromInput(event.target.value)}
                   disabled={isCreditSale}
                 />
               </div>
             </div>
           </div>
 
+          {saleDetailLoadError && <p className="pos-customer-load-error" role="alert">{saleDetailLoadError}</p>}
+          {isLoadingSaleDetails && <p role="status">Loading sale items...</p>}
+          {saleSaveError && <p className="pos-customer-load-error" role="alert">{saleSaveError}</p>}
           <div className="pos-form-actions">
-            <button className="pos-save-button" type="button">Save Sale</button>
-            <button className="pos-cancel-button" type="button" onClick={() => setIsAddingSale(false)}>
+            <button
+              className="pos-save-button"
+              type="button"
+              onClick={handleSaveSale}
+              disabled={isSavingSale || isLoadingSaleDetails || Boolean(saleDetailLoadError)}
+            >
+              {isSavingSale ? 'Saving...' : editingSaleID === null ? 'Save Sale' : 'Update Sale'}
+            </button>
+            <button
+              className="pos-cancel-button"
+              type="button"
+              onClick={() => {
+                saleDetailRequestRef.current += 1;
+                resetSaleForm();
+                setIsAddingSale(false);
+              }}
+              disabled={isSavingSale}
+            >
               Cancel
             </button>
           </div>

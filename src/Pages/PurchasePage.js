@@ -2,6 +2,11 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useUser } from '../UserContext';
 import '../css/PurchasePage.css';
 
+function formatCurrencyAmount(value) {
+  const formattedValue = value.toFixed(2);
+  return formattedValue.endsWith('.00') ? formattedValue.slice(0, -3) : formattedValue;
+}
+
 function formatPurchaseDate(value) {
   if (!value) {
     return '';
@@ -55,8 +60,8 @@ function PurchasePage() {
   const [purchaseType, setPurchaseType] = useState(2);
   const [partyType, setPartyType] = useState('walking');
   const [isCreditPurchase, setIsCreditPurchase] = useState(false);
-  const [cashAmount, setCashAmount] = useState('0.00');
-  const [onlineAmount, setOnlineAmount] = useState('0.00');
+  const [cashAmount, setCashAmount] = useState('0');
+  const [onlineAmount, setOnlineAmount] = useState('0');
   const [suppliers, setSuppliers] = useState([]);
   const [isLoadingSuppliers, setIsLoadingSuppliers] = useState(false);
   const [supplierLoadError, setSupplierLoadError] = useState('');
@@ -413,8 +418,8 @@ function PurchasePage() {
     setPurchaseDetailLoadError('');
     setItemEntryError('');
     clearItemEntry();
-    setCashAmount('0.00');
-    setOnlineAmount('0.00');
+    setCashAmount('0');
+    setOnlineAmount('0');
   };
 
   const editPurchase = async (purchase) => {
@@ -444,8 +449,8 @@ function PurchasePage() {
     setCustomerCnic(isSupplierPurchase || typeof purchaseCnic !== 'string' ? '' : purchaseCnic);
     setContactNo(isSupplierPurchase || typeof purchaseContactNo !== 'string' ? '' : purchaseContactNo);
     setIsCreditPurchase(purchase.remainingAmount > 0 && cash === 0 && online === 0);
-    setCashAmount(cash.toFixed(2));
-    setOnlineAmount(online.toFixed(2));
+    setCashAmount(formatCurrencyAmount(cash));
+    setOnlineAmount(formatCurrencyAmount(online));
     setPurchaseSaveError('');
     setPurchaseSaveMessage('');
     setIsLoadingPurchaseDetails(true);
@@ -515,14 +520,14 @@ function PurchasePage() {
     const total = items.reduce((sum, item) => sum + item.purchasePrice, 0);
     const parsedOnlineAmount = Number(onlineAmount);
     setCashAmount(isCredit
-      ? '0.00'
-      : (total - (Number.isFinite(parsedOnlineAmount) ? parsedOnlineAmount : 0)).toFixed(2));
+      ? '0'
+      : formatCurrencyAmount(total - (Number.isFinite(parsedOnlineAmount) ? parsedOnlineAmount : 0)));
   };
 
   const updateCashAmountFromItems = (items) => {
     const total = items.reduce((sum, item) => sum + item.purchasePrice, 0);
-    setOnlineAmount('0.00');
-    setCashAmount(isCreditPurchase ? '0.00' : total.toFixed(2));
+    setOnlineAmount('0');
+    setCashAmount(isCreditPurchase ? '0' : formatCurrencyAmount(total));
   };
 
   const updateOnlineAmountFromCash = (value) => {
@@ -530,7 +535,7 @@ function PurchasePage() {
     const parsedCashAmount = Number(value);
     if (Number.isFinite(parsedCashAmount)) {
       const total = purchaseItems.reduce((sum, item) => sum + item.purchasePrice, 0);
-      setOnlineAmount((total - parsedCashAmount).toFixed(2));
+      setOnlineAmount(formatCurrencyAmount(total - parsedCashAmount));
     }
   };
 
@@ -539,7 +544,7 @@ function PurchasePage() {
     const parsedOnlineAmount = Number(value);
     if (Number.isFinite(parsedOnlineAmount)) {
       const total = purchaseItems.reduce((sum, item) => sum + item.purchasePrice, 0);
-      setCashAmount(isCreditPurchase ? '0.00' : (total - parsedOnlineAmount).toFixed(2));
+      setCashAmount(isCreditPurchase ? '0' : formatCurrencyAmount(total - parsedOnlineAmount));
     }
   };
 
@@ -587,9 +592,10 @@ function PurchasePage() {
       index !== editingPurchaseItemIndex
       && item.modelID === model
       && item.ramRomID === ramRom
+      && item.imei === itemImei.trim()
     ));
     if (isDuplicate) {
-      setItemEntryError('This Item and RamRom already exist.');
+      setItemEntryError('This Item, RamRom, and IMEI already exist.');
       return;
     }
 
