@@ -215,6 +215,10 @@ function POSPage() {
   }, [connString, isAddingSale, reloadItemsKey]);
 
   useEffect(() => {
+    if (isLoadingSaleDetails || saleDetailLoadError) {
+      return;
+    }
+
     if (isCreditSale) {
       setCashAmount('0');
       setOnlineAmount('0');
@@ -227,7 +231,7 @@ function POSPage() {
       : 0;
     setOnlineAmount(formatCurrencyAmount(nextOnlineAmount));
     setCashAmount(formatCurrencyAmount(totalSalePrice - nextOnlineAmount));
-  }, [isCreditSale, onlineAmount, totalSalePrice]);
+  }, [isCreditSale, isLoadingSaleDetails, onlineAmount, saleDetailLoadError, totalSalePrice]);
 
   useEffect(() => {
     if (salePriceToFocus === null) {

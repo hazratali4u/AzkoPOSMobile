@@ -1,4 +1,8 @@
-.customer-receipt-card { margin-top: 25px; padding: 24px; border: 1px solid var(--line); border-radius: 5px; background: #fff; }
+.customer-receipt-page { display: flex; flex-direction: column; gap: 0 !important; }
+.customer-receipt-page.is-adding-receipt { gap: 22px !important; }
+.customer-receipt-page input, .customer-receipt-page select { box-sizing: border-box; }
+.customer-receipt-card { min-width: 0; margin-top: 25px; padding: 24px; border: 1px solid var(--line); border-radius: 5px; background: #fff; box-shadow: 0 2px 8px rgb(34 45 63 / 4%); }
+.customer-receipt-form-card { margin-top: 0; }
 .customer-receipt-toolbar { display: flex; align-items: center; gap: 14px; margin-bottom: 20px; }
 .customer-receipt-add-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 9px 16px; border: 1px solid transparent; border-radius: 5px; color: #fff; background: #28a745; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap; }
 .customer-receipt-add-button:hover { background: #218838; }
@@ -19,6 +23,17 @@
 .customer-receipt-field label span { color: #d9534f; }
 .customer-receipt-field input, .customer-receipt-field select, .customer-receipt-credit-total input { width: 100%; min-height: 42px; padding: 10px 12px; border: 1px solid #d9deea; border-radius: 4px; color: var(--ink); background: #fff; font: inherit; font-size: 13px; }
 .customer-receipt-field input:focus, .customer-receipt-field select:focus { border-color: #8d99f8; outline: none; box-shadow: 0 0 0 3px rgb(63 80 246 / 9%); }
+.customer-receipt-amount-input { display: flex; align-items: center; width: 100%; min-height: 42px; overflow: hidden; border: 1px solid #d9deea; border-radius: 4px; background: #fff; }
+.customer-receipt-amount-input:focus-within { border-color: #8d99f8; box-shadow: 0 0 0 3px rgb(63 80 246 / 9%); }
+.customer-receipt-amount-input span { padding-left: 11px; color: var(--muted); font-size: 12px; }
+.customer-receipt-field .customer-receipt-amount-input input { width: 100%; min-width: 0; min-height: 0; height: 40px; padding: 8px 10px; border: 0; border-radius: 0; outline: 0; color: var(--ink); background: transparent; font: inherit; font-size: 13px; text-align: right; box-shadow: none; }
+.customer-receipt-field .customer-receipt-amount-input input:focus { border: 0; box-shadow: none; }
+.customer-receipt-date-picker { position: relative; display: flex; align-items: center; }
+.customer-receipt-date-picker > input[type="text"] { padding-right: 42px; }
+.customer-receipt-date-picker-button { position: absolute; top: 0; right: 0; display: grid; width: 40px; height: 100%; place-items: center; padding: 0; border: 0; border-radius: 0 4px 4px 0; color: var(--muted); background: transparent; cursor: pointer; }
+.customer-receipt-date-picker-button:hover { color: var(--ink); background: #f7f8fb; }
+.customer-receipt-date-picker-button svg { width: 18px; height: 18px; fill: currentColor; }
+.customer-receipt-date-native-input { position: absolute; top: 0; left: 0; width: 1px !important; height: 1px !important; padding: 0 !important; opacity: 0; pointer-events: none; }
 .customer-credit-empty { height: 110px; color: var(--muted); text-align: center !important; }
 .customer-receipt-credit-total { display: grid; grid-template-columns: 1fr minmax(110px, 42%); align-items: center; gap: 12px; margin-top: 18px; }
 .customer-receipt-credit-total input { background: #f7f8fb; text-align: right; }
@@ -31,12 +46,40 @@
   .customer-receipt-form-layout { grid-template-columns: minmax(0, 1fr); }
 }
 
-@media (max-width: 600px) {
-  .customer-receipt-card { padding: 18px 15px; }
-  .customer-receipt-toolbar { align-items: stretch; flex-direction: column; }
+@media (max-width: 768px) {
+  .customer-receipt-table,
+  .customer-receipt-table tbody,
+  .customer-receipt-table tr,
+  .customer-receipt-table td { display: block; width: 100%; }
+  .customer-receipt-table thead { display: none; }
+  .customer-receipt-table tr { margin-bottom: 15px; padding: 8px; border: 1px solid #ddd; border-radius: 8px; background: #fff; }
+  .customer-receipt-table td { position: relative; min-height: 42px; padding: 10px 10px 10px 45%; border: 0; border-bottom: 1px solid #eee; text-align: left; overflow-wrap: anywhere; }
+  .customer-receipt-table td:last-child { border-bottom: 0; }
+  .customer-receipt-table td::before { position: absolute; top: 10px; left: 10px; width: 40%; font-weight: 500; content: attr(data-label); }
+  .customer-receipt-table .customer-receipt-empty-state,
+  .customer-receipt-table .customer-credit-empty { min-height: 0; padding: 12px 10px; text-align: center !important; }
+  .customer-receipt-table .customer-receipt-empty-state::before,
+  .customer-receipt-table .customer-credit-empty::before { content: none; }
+  .customer-receipt-empty-state { height: auto; }
+  .customer-receipt-table-wrap { overflow-x: visible; }
+  .customer-receipt-table { min-width: 0; }
+}
+
+@media (max-width: 700px) {
+  .customer-receipt-page.is-adding-receipt { gap: 15px !important; }
+  .customer-receipt-card { width: 100%; padding: 18px 15px; }
+  .customer-receipt-toolbar { align-items: stretch; flex-direction: column; margin-bottom: 16px; }
+  .customer-receipt-add-button { width: 100%; min-height: 44px; }
+  .page-search-input { min-height: 44px; }
   .customer-receipt-fields { grid-template-columns: minmax(0, 1fr); gap: 18px; }
-  .customer-receipt-table th { padding: 8px; white-space: nowrap; }
+  .customer-receipt-field input,
+  .customer-receipt-field select { min-height: 44px; }
+  .customer-receipt-amount-input { min-height: 44px; }
+  .customer-receipt-field .customer-receipt-amount-input input { height: 42px; }
   .customer-receipt-credit-total { grid-template-columns: 1fr; gap: 8px; }
   .customer-receipt-form-actions { flex-direction: column; }
-  .customer-receipt-form-actions button { width: 100%; }
+  .customer-receipt-form-actions button { width: 100%; min-height: 44px; }
+  .customer-receipt-form-card { padding: 16px; }
+  .customer-receipt-form-layout { gap: 18px; }
+  .customer-receipt-table td { padding: 8px 8px 8px 45%; }
 }

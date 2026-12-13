@@ -1,4 +1,8 @@
-.supplier-payment-card { margin-top: 25px; padding: 24px; border: 1px solid var(--line); border-radius: 5px; background: #fff; }
+.supplier-payment-page { display: flex; flex-direction: column; gap: 0 !important; }
+.supplier-payment-page.is-adding-payment { gap: 22px !important; }
+.supplier-payment-page input, .supplier-payment-page select { box-sizing: border-box; }
+.supplier-payment-card { min-width: 0; margin-top: 25px; padding: 24px; border: 1px solid var(--line); border-radius: 5px; background: #fff; box-shadow: 0 2px 8px rgb(34 45 63 / 4%); }
+.supplier-payment-form-card { margin-top: 0; }
 .supplier-payment-toolbar { display: flex; align-items: center; gap: 14px; margin-bottom: 20px; }
 .supplier-payment-add-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 9px 16px; border: 1px solid transparent; border-radius: 5px; color: #fff; background: #28a745; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap; }
 .supplier-payment-add-button:hover { background: #218838; }
@@ -19,6 +23,17 @@
 .supplier-payment-field label span { color: #d9534f; }
 .supplier-payment-field input, .supplier-payment-field select, .supplier-payment-credit-total input { width: 100%; min-height: 42px; padding: 10px 12px; border: 1px solid #d9deea; border-radius: 4px; color: var(--ink); background: #fff; font: inherit; font-size: 13px; }
 .supplier-payment-field input:focus, .supplier-payment-field select:focus { border-color: #8d99f8; outline: none; box-shadow: 0 0 0 3px rgb(63 80 246 / 9%); }
+.supplier-payment-amount-input { display: flex; align-items: center; width: 100%; min-height: 42px; overflow: hidden; border: 1px solid #d9deea; border-radius: 4px; background: #fff; }
+.supplier-payment-amount-input:focus-within { border-color: #8d99f8; box-shadow: 0 0 0 3px rgb(63 80 246 / 9%); }
+.supplier-payment-amount-input span { padding-left: 11px; color: var(--muted); font-size: 12px; }
+.supplier-payment-field .supplier-payment-amount-input input { width: 100%; min-width: 0; min-height: 0; height: 40px; padding: 8px 10px; border: 0; border-radius: 0; outline: 0; color: var(--ink); background: transparent; font: inherit; font-size: 13px; text-align: right; box-shadow: none; }
+.supplier-payment-field .supplier-payment-amount-input input:focus { border: 0; box-shadow: none; }
+.supplier-payment-date-picker { position: relative; display: flex; align-items: center; }
+.supplier-payment-date-picker > input[type="text"] { padding-right: 42px; }
+.supplier-payment-date-picker-button { position: absolute; top: 0; right: 0; display: grid; width: 40px; height: 100%; place-items: center; padding: 0; border: 0; border-radius: 0 4px 4px 0; color: var(--muted); background: transparent; cursor: pointer; }
+.supplier-payment-date-picker-button:hover { color: var(--ink); background: #f7f8fb; }
+.supplier-payment-date-picker-button svg { width: 18px; height: 18px; fill: currentColor; }
+.supplier-payment-date-native-input { position: absolute; top: 0; left: 0; width: 1px !important; height: 1px !important; padding: 0 !important; opacity: 0; pointer-events: none; }
 .supplier-credit-empty { height: 110px; color: var(--muted); text-align: center !important; }
 .supplier-payment-credit-total { display: grid; grid-template-columns: 1fr minmax(110px, 42%); align-items: center; gap: 12px; margin-top: 18px; }
 .supplier-payment-credit-total input { background: #f7f8fb; text-align: right; }
@@ -31,12 +46,40 @@
   .supplier-payment-form-layout { grid-template-columns: minmax(0, 1fr); }
 }
 
-@media (max-width: 600px) {
-  .supplier-payment-card { padding: 18px 15px; }
-  .supplier-payment-toolbar { align-items: stretch; flex-direction: column; }
+@media (max-width: 768px) {
+  .supplier-payment-table,
+  .supplier-payment-table tbody,
+  .supplier-payment-table tr,
+  .supplier-payment-table td { display: block; width: 100%; }
+  .supplier-payment-table thead { display: none; }
+  .supplier-payment-table tr { margin-bottom: 15px; padding: 8px; border: 1px solid #ddd; border-radius: 8px; background: #fff; }
+  .supplier-payment-table td { position: relative; min-height: 42px; padding: 10px 10px 10px 45%; border: 0; border-bottom: 1px solid #eee; text-align: left; overflow-wrap: anywhere; }
+  .supplier-payment-table td:last-child { border-bottom: 0; }
+  .supplier-payment-table td::before { position: absolute; top: 10px; left: 10px; width: 40%; font-weight: 500; content: attr(data-label); }
+  .supplier-payment-table .supplier-payment-empty-state,
+  .supplier-payment-table .supplier-credit-empty { min-height: 0; padding: 12px 10px; text-align: center !important; }
+  .supplier-payment-table .supplier-payment-empty-state::before,
+  .supplier-payment-table .supplier-credit-empty::before { content: none; }
+  .supplier-payment-empty-state { height: auto; }
+  .supplier-payment-table-wrap { overflow-x: visible; }
+  .supplier-payment-table { min-width: 0; }
+}
+
+@media (max-width: 700px) {
+  .supplier-payment-page.is-adding-payment { gap: 15px !important; }
+  .supplier-payment-card { width: 100%; padding: 18px 15px; }
+  .supplier-payment-toolbar { align-items: stretch; flex-direction: column; margin-bottom: 16px; }
+  .supplier-payment-add-button { width: 100%; min-height: 44px; }
+  .page-search-input { min-height: 44px; }
   .supplier-payment-fields { grid-template-columns: minmax(0, 1fr); gap: 18px; }
-  .supplier-payment-table th { padding: 8px; white-space: nowrap; }
+  .supplier-payment-field input,
+  .supplier-payment-field select { min-height: 44px; }
+  .supplier-payment-amount-input { min-height: 44px; }
+  .supplier-payment-field .supplier-payment-amount-input input { height: 42px; }
   .supplier-payment-credit-total { grid-template-columns: 1fr; gap: 8px; }
   .supplier-payment-form-actions { flex-direction: column; }
-  .supplier-payment-form-actions button { width: 100%; }
+  .supplier-payment-form-actions button { width: 100%; min-height: 44px; }
+  .supplier-payment-form-card { padding: 16px; }
+  .supplier-payment-form-layout { gap: 18px; }
+  .supplier-payment-table td { padding: 8px 8px 8px 45%; }
 }

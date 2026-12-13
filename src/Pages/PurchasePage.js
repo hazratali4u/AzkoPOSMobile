@@ -145,7 +145,7 @@ function PurchasePage() {
           || typeof purchase.modelNames !== 'string'
           || typeof purchase.purchaseDate !== 'string'
           || typeof purchase.invoiceNo !== 'string'
-          || !Number.isFinite(purchase.remainingAmount)
+          || !Number.isFinite(purchase.totalAmount)
         ))) {
           throw new Error('Purchase response is invalid.');
         }
@@ -916,7 +916,7 @@ function PurchasePage() {
                 <th scope="col">Item</th>
                 <th scope="col">Purchase Date</th>
                 <th scope="col">Invoice No</th>
-                <th scope="col">Remaining Amount</th>
+                <th scope="col">Total Amount</th>
                 <th scope="col">Edit</th>
                 <th scope="col">Delete</th>
               </tr>
@@ -934,7 +934,7 @@ function PurchasePage() {
                   <td data-label="Item">{purchase.modelNames || '—'}</td>
                   <td data-label="Purchase Date">{formatPurchaseDate(purchase.purchaseDate.slice(0, 10))}</td>
                   <td data-label="Invoice No">{purchase.invoiceNo || '—'}</td>
-                  <td data-label="Remaining Amount">PKR {purchase.remainingAmount.toFixed(2)}</td>
+                  <td data-label="Total Amount">PKR {purchase.totalAmount.toFixed(2)}</td>
                   <td data-label="Edit">
                     <button
                       className="purchase-detail-icon-button purchase-detail-edit-button"

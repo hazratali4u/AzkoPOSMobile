@@ -1,11 +1,35 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import '../css/CustomerReceiptPage.css';
+
+function formatReceiptDate(value) {
+  if (!value) {
+    return '';
+  }
+
+  const [year, month, day] = value.split('-').map(Number);
+  const monthName = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][month - 1];
+  return monthName ? `${String(day).padStart(2, '0')}-${monthName}-${year}` : '';
+}
+
+function getCurrentDateValue() {
+  const date = new Date();
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
 
 function CustomerReceiptPage() {
   const [isAddingReceipt, setIsAddingReceipt] = useState(false);
+  const [receiptDate, setReceiptDate] = useState(getCurrentDateValue);
+  const [amountReceived, setAmountReceived] = useState('');
+  const receiptDatePickerRef = useRef(null);
 
   return (
-    <div className="section-page customer-receipt-page" data-testid="customer-receipt-page">
+    <div
+      className={`section-page customer-receipt-page${isAddingReceipt ? ' is-adding-receipt' : ''}`}
+      data-testid="customer-receipt-page"
+    >
       <h1>Accounts / Customer Receipt</h1>
 
       {!isAddingReceipt ? (
@@ -23,7 +47,11 @@ function CustomerReceiptPage() {
             <button
               className="customer-receipt-add-button"
               type="button"
-              onClick={() => setIsAddingReceipt(true)}
+              onClick={() => {
+                setReceiptDate(getCurrentDateValue());
+                setAmountReceived('');
+                setIsAddingReceipt(true);
+              }}
             >
               <span aria-hidden="true">＋</span> Add Receipt
             </button>
@@ -58,7 +86,41 @@ function CustomerReceiptPage() {
             <div className="customer-receipt-fields">
               <div className="customer-receipt-field">
                 <label htmlFor="receipt-date">Receipt Date</label>
-                <input id="receipt-date" type="date" />
+                <div className="customer-receipt-date-picker">
+                  <input
+                    id="receipt-date"
+                    type="text"
+                    value={formatReceiptDate(receiptDate)}
+                    placeholder="DD-MMM-YYYY"
+                    readOnly
+                  />
+                  <button
+                    className="customer-receipt-date-picker-button"
+                    type="button"
+                    aria-label="Open receipt date calendar"
+                    onClick={() => {
+                      const datePicker = receiptDatePickerRef.current;
+                      if (datePicker && typeof datePicker.showPicker === 'function') {
+                        datePicker.showPicker();
+                      } else if (datePicker) {
+                        datePicker.click();
+                      }
+                    }}
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                      <path d="M7 2v2H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2V2h-2v2H9V2H7Zm12 17H5V9h14v10ZM7 11h3v3H7v-3Z" />
+                    </svg>
+                  </button>
+                  <input
+                    ref={receiptDatePickerRef}
+                    className="customer-receipt-date-native-input"
+                    type="date"
+                    value={receiptDate}
+                    onChange={(event) => setReceiptDate(event.target.value)}
+                    tabIndex="-1"
+                    aria-hidden="true"
+                  />
+                </div>
               </div>
 
               <div className="customer-receipt-field">
@@ -70,7 +132,22 @@ function CustomerReceiptPage() {
 
               <div className="customer-receipt-field">
                 <label htmlFor="receipt-amount">Amount Received <span aria-hidden="true">*</span></label>
-                <input id="receipt-amount" type="text" inputMode="decimal" placeholder="0.00" />
+                <div className="customer-receipt-amount-input">
+                  <span aria-hidden="true">PKR</span>
+                  <input
+                    id="receipt-amount"
+                    type="number"
+                    inputMode="numeric"
+                    min="1"
+                    step="1"
+                    value={amountReceived}
+                    onChange={(event) => {
+                      if (/^\d*$/.test(event.target.value)) {
+                        setAmountReceived(event.target.value);
+                      }
+                    }}
+                  />
+                </div>
               </div>
 
               <div className="customer-receipt-field">

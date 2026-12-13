@@ -1,11 +1,35 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import '../css/SupplierPaymentPage.css';
+
+function formatPaymentDate(value) {
+  if (!value) {
+    return '';
+  }
+
+  const [year, month, day] = value.split('-').map(Number);
+  const monthName = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][month - 1];
+  return monthName ? `${String(day).padStart(2, '0')}-${monthName}-${year}` : '';
+}
+
+function getCurrentDateValue() {
+  const date = new Date();
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
 
 function SupplierPaymentPage() {
   const [isAddingPayment, setIsAddingPayment] = useState(false);
+  const [paymentDate, setPaymentDate] = useState(getCurrentDateValue);
+  const [amountPaid, setAmountPaid] = useState('');
+  const paymentDatePickerRef = useRef(null);
 
   return (
-    <div className="section-page supplier-payment-page" data-testid="supplier-payment-page">
+    <div
+      className={`section-page supplier-payment-page${isAddingPayment ? ' is-adding-payment' : ''}`}
+      data-testid="supplier-payment-page"
+    >
       <h1>Accounts / Supplier Payment</h1>
 
       {!isAddingPayment ? (
@@ -23,7 +47,11 @@ function SupplierPaymentPage() {
             <button
               className="supplier-payment-add-button"
               type="button"
-              onClick={() => setIsAddingPayment(true)}
+              onClick={() => {
+                setPaymentDate(getCurrentDateValue());
+                setAmountPaid('');
+                setIsAddingPayment(true);
+              }}
             >
               <span aria-hidden="true">＋</span> Add Payment
             </button>
@@ -58,7 +86,41 @@ function SupplierPaymentPage() {
             <div className="supplier-payment-fields">
               <div className="supplier-payment-field">
                 <label htmlFor="supplier-payment-date">Payment Date</label>
-                <input id="supplier-payment-date" type="date" />
+                <div className="supplier-payment-date-picker">
+                  <input
+                    id="supplier-payment-date"
+                    type="text"
+                    value={formatPaymentDate(paymentDate)}
+                    placeholder="DD-MMM-YYYY"
+                    readOnly
+                  />
+                  <button
+                    className="supplier-payment-date-picker-button"
+                    type="button"
+                    aria-label="Open payment date calendar"
+                    onClick={() => {
+                      const datePicker = paymentDatePickerRef.current;
+                      if (datePicker && typeof datePicker.showPicker === 'function') {
+                        datePicker.showPicker();
+                      } else if (datePicker) {
+                        datePicker.click();
+                      }
+                    }}
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                      <path d="M7 2v2H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2V2h-2v2H9V2H7Zm12 17H5V9h14v10ZM7 11h3v3H7v-3Z" />
+                    </svg>
+                  </button>
+                  <input
+                    ref={paymentDatePickerRef}
+                    className="supplier-payment-date-native-input"
+                    type="date"
+                    value={paymentDate}
+                    onChange={(event) => setPaymentDate(event.target.value)}
+                    tabIndex="-1"
+                    aria-hidden="true"
+                  />
+                </div>
               </div>
 
               <div className="supplier-payment-field">
@@ -70,7 +132,22 @@ function SupplierPaymentPage() {
 
               <div className="supplier-payment-field">
                 <label htmlFor="supplier-payment-amount">Amount Paid <span aria-hidden="true">*</span></label>
-                <input id="supplier-payment-amount" type="text" inputMode="decimal" placeholder="0.00" />
+                <div className="supplier-payment-amount-input">
+                  <span aria-hidden="true">PKR</span>
+                  <input
+                    id="supplier-payment-amount"
+                    type="number"
+                    inputMode="numeric"
+                    min="1"
+                    step="1"
+                    value={amountPaid}
+                    onChange={(event) => {
+                      if (/^\d*$/.test(event.target.value)) {
+                        setAmountPaid(event.target.value);
+                      }
+                    }}
+                  />
+                </div>
               </div>
 
               <div className="supplier-payment-field">

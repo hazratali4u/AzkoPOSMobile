@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import '../css/rptDocumentWisePage.css';
 
 const salesColumns = [
@@ -23,8 +23,30 @@ const purchaseColumns = [
   'View',
 ];
 
+function formatReportDate(value) {
+  if (!value) {
+    return '';
+  }
+
+  const [year, month, day] = value.split('-').map(Number);
+  const monthName = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][month - 1];
+  return monthName ? `${String(day).padStart(2, '0')}-${monthName}-${year}` : '';
+}
+
+function getCurrentDateValue() {
+  const date = new Date();
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
 function RptDocumentWisePage() {
   const [documentType, setDocumentType] = useState('sales');
+  const [fromDate, setFromDate] = useState(getCurrentDateValue);
+  const [toDate, setToDate] = useState(getCurrentDateValue);
+  const fromDatePickerRef = useRef(null);
+  const toDatePickerRef = useRef(null);
   const columns = documentType === 'sales' ? salesColumns : purchaseColumns;
   const documentLabel = documentType === 'sales' ? 'sale' : 'purchase';
 
@@ -61,11 +83,79 @@ function RptDocumentWisePage() {
           <div className="document-report-date-fields">
             <div className="document-report-field">
               <label htmlFor="document-report-from-date">From Date</label>
-              <input id="document-report-from-date" type="date" />
+              <div className="document-report-date-picker">
+                <input
+                  id="document-report-from-date"
+                  type="text"
+                  value={formatReportDate(fromDate)}
+                  placeholder="DD-MMM-YYYY"
+                  readOnly
+                />
+                <button
+                  className="document-report-date-picker-button"
+                  type="button"
+                  aria-label="Open from date calendar"
+                  onClick={() => {
+                    const datePicker = fromDatePickerRef.current;
+                    if (datePicker && typeof datePicker.showPicker === 'function') {
+                      datePicker.showPicker();
+                    } else if (datePicker) {
+                      datePicker.click();
+                    }
+                  }}
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M7 2v2H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2V2h-2v2H9V2H7Zm12 17H5V9h14v10ZM7 11h3v3H7v-3Z" />
+                  </svg>
+                </button>
+                <input
+                  ref={fromDatePickerRef}
+                  className="document-report-date-native-input"
+                  type="date"
+                  value={fromDate}
+                  onChange={(event) => setFromDate(event.target.value)}
+                  tabIndex="-1"
+                  aria-hidden="true"
+                />
+              </div>
             </div>
             <div className="document-report-field">
               <label htmlFor="document-report-to-date">To Date</label>
-              <input id="document-report-to-date" type="date" />
+              <div className="document-report-date-picker">
+                <input
+                  id="document-report-to-date"
+                  type="text"
+                  value={formatReportDate(toDate)}
+                  placeholder="DD-MMM-YYYY"
+                  readOnly
+                />
+                <button
+                  className="document-report-date-picker-button"
+                  type="button"
+                  aria-label="Open to date calendar"
+                  onClick={() => {
+                    const datePicker = toDatePickerRef.current;
+                    if (datePicker && typeof datePicker.showPicker === 'function') {
+                      datePicker.showPicker();
+                    } else if (datePicker) {
+                      datePicker.click();
+                    }
+                  }}
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M7 2v2H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2V2h-2v2H9V2H7Zm12 17H5V9h14v10ZM7 11h3v3H7v-3Z" />
+                  </svg>
+                </button>
+                <input
+                  ref={toDatePickerRef}
+                  className="document-report-date-native-input"
+                  type="date"
+                  value={toDate}
+                  onChange={(event) => setToDate(event.target.value)}
+                  tabIndex="-1"
+                  aria-hidden="true"
+                />
+              </div>
             </div>
             <button className="document-report-get-button" type="button">Get Data</button>
           </div>
