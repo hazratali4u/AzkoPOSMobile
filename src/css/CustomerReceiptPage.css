@@ -23,6 +23,12 @@
 .customer-receipt-field label span { color: #d9534f; }
 .customer-receipt-field input, .customer-receipt-field select, .customer-receipt-credit-total input { width: 100%; min-height: 42px; padding: 10px 12px; border: 1px solid #d9deea; border-radius: 4px; color: var(--ink); background: #fff; font: inherit; font-size: 13px; }
 .customer-receipt-field input:focus, .customer-receipt-field select:focus { border-color: #8d99f8; outline: none; box-shadow: 0 0 0 3px rgb(63 80 246 / 9%); }
+.customer-receipt-customer-combobox { position: relative; }
+.customer-receipt-customer-options { position: absolute; z-index: 10; top: calc(100% + 2px); right: 0; left: 0; max-height: 240px; overflow-y: auto; border: 1px solid #d9deea; border-radius: 4px; background: #fff; box-shadow: 0 4px 10px rgb(0 0 0 / 12%); }
+.customer-receipt-customer-option, .customer-receipt-customer-no-options { padding: 10px 12px; color: var(--ink); font-size: 13px; }
+.customer-receipt-customer-option { cursor: pointer; }
+.customer-receipt-customer-option:hover, .customer-receipt-customer-option.is-active { background: #f0f4ff; }
+.customer-receipt-customer-no-options { color: var(--muted); }
 .customer-receipt-amount-input { display: flex; align-items: center; width: 100%; min-height: 42px; overflow: hidden; border: 1px solid #d9deea; border-radius: 4px; background: #fff; }
 .customer-receipt-amount-input:focus-within { border-color: #8d99f8; box-shadow: 0 0 0 3px rgb(63 80 246 / 9%); }
 .customer-receipt-amount-input span { padding-left: 11px; color: var(--muted); font-size: 12px; }
