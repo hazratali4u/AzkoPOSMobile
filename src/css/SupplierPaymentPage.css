@@ -11,6 +11,10 @@
 .supplier-payment-table { width: 100%; border-collapse: collapse; }
 .supplier-payment-table th, .supplier-payment-table td { padding: 10px; border: 1px solid #ddd; text-align: left; font-size: 13px; }
 .supplier-payment-table th { color: #fff; background: #4caf50; font-weight: 500; }
+.supplier-payment-action-button { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border: 1px solid #c62828; border-radius: 6px; color: #fff; background: #e53935; cursor: pointer; }
+.supplier-payment-action-button:hover:not(:disabled) { background: #c62828; }
+.supplier-payment-action-button:disabled { cursor: not-allowed; opacity: 0.55; }
+.supplier-payment-action-button svg { width: 16px; height: 16px; }
 .supplier-payment-empty-state { height: 190px; color: var(--muted); text-align: center !important; }
 .supplier-payment-empty-state > * { display: block; }
 .supplier-payment-empty-state strong { margin: 8px 0 4px; color: var(--ink); font-size: 14px; font-weight: 500; }
@@ -18,6 +22,9 @@
 .supplier-payment-form-card { padding: 28px; }
 .supplier-payment-form-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 28px; }
 .supplier-payment-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 18px; }
+.supplier-payment-section-heading { margin: 0 0 16px; color: var(--ink); font-size: 16px; font-weight: 500; }
+.supplier-payment-fields > .supplier-payment-section-heading { grid-column: 1 / -1; margin-bottom: 0; }
+.supplier-payment-fields > [role="alert"] { grid-column: 1 / -1; margin: 0; }
 .supplier-payment-field { display: grid; align-content: start; gap: 8px; min-width: 0; }
 .supplier-payment-field label, .supplier-payment-credit-total label { color: var(--ink); font-size: 13px; font-weight: 500; }
 .supplier-payment-field label span { color: #d9534f; }
@@ -43,7 +50,7 @@
 .supplier-credit-empty { height: 110px; color: var(--muted); text-align: center !important; }
 .supplier-payment-credit-total { display: grid; grid-template-columns: 1fr minmax(110px, 42%); align-items: center; gap: 12px; margin-top: 18px; }
 .supplier-payment-credit-total input { background: #f7f8fb; text-align: right; }
-.supplier-payment-form-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; }
+.supplier-payment-form-actions { display: flex; flex-wrap: wrap; grid-column: 1 / -1; gap: 10px; margin-top: 8px; }
 .supplier-payment-form-actions button { min-width: 88px; min-height: 40px; padding: 10px 18px; border: 1px solid transparent; border-radius: 4px; color: #fff; font: inherit; font-size: 13px; cursor: pointer; }
 .supplier-payment-save-button { border-color: #3f50f6 !important; background: #3f50f6; }
 .supplier-payment-cancel-button { border-color: #ff3ca6 !important; background: #ff3ca6; }

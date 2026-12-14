@@ -20,12 +20,51 @@ function getCurrentDateValue() {
   return `${year}-${month}-${day}`;
 }
 
+function getReceiptRecordID() {
+  const date = new Date();
+  const year = String(date.getFullYear());
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  const hours = String(date.getHours()).padStart(2, '0');
+  const minutes = String(date.getMinutes()).padStart(2, '0');
+  const seconds = String(date.getSeconds()).padStart(2, '0');
+  return `${year}${month}${day}${hours}${minutes}${seconds}`;
+}
+
+function convertToInt32(value) {
+  if (!Number.isFinite(value) || value < -2147483648 || value > 2147483647) {
+    throw new Error('Credit invoice amount is invalid.');
+  }
+
+  const lower = Math.floor(value);
+  const fraction = value - lower;
+  if (fraction === 0.5) {
+    return lower % 2 === 0 ? lower : lower + 1;
+  }
+  return Math.round(value);
+}
+
 function CustomerReceiptPage() {
   const user = useUser();
   const connString = user && user.connString;
+  const userID = user && user.userID;
   const [isAddingReceipt, setIsAddingReceipt] = useState(false);
   const [receiptDate, setReceiptDate] = useState(getCurrentDateValue);
   const [amountReceived, setAmountReceived] = useState('');
+  const [paymentMode, setPaymentMode] = useState('1');
+  const [referenceNo, setReferenceNo] = useState('');
+  const [remarks, setRemarks] = useState('');
+  const [selectedSaleIDs, setSelectedSaleIDs] = useState([]);
+  const [isSavingReceipt, setIsSavingReceipt] = useState(false);
+  const [receiptSaveError, setReceiptSaveError] = useState('');
+  const [receiptSaveMessage, setReceiptSaveMessage] = useState('');
+  const [isDeletingReceiptID, setIsDeletingReceiptID] = useState(null);
+  const [receiptDeleteError, setReceiptDeleteError] = useState('');
+  const [receiptDeleteMessage, setReceiptDeleteMessage] = useState('');
+  const [receipts, setReceipts] = useState([]);
+  const [isLoadingReceipts, setIsLoadingReceipts] = useState(false);
+  const [receiptLoadError, setReceiptLoadError] = useState('');
+  const [reloadReceiptsKey, setReloadReceiptsKey] = useState(0);
   const [customers, setCustomers] = useState([]);
   const [isLoadingCustomers, setIsLoadingCustomers] = useState(false);
   const [customerLoadError, setCustomerLoadError] = useState('');
@@ -39,6 +78,64 @@ function CustomerReceiptPage() {
   const [creditInvoiceLoadError, setCreditInvoiceLoadError] = useState('');
   const [reloadCreditInvoicesKey, setReloadCreditInvoicesKey] = useState(0);
   const receiptDatePickerRef = useRef(null);
+
+  useEffect(() => {
+    let isActive = true;
+
+    async function loadReceipts() {
+      setReceipts([]);
+      setReceiptLoadError('');
+
+      if (typeof connString !== 'string' || !connString.trim()) {
+        setIsLoadingReceipts(false);
+        setReceiptLoadError('Unable to load receipts.');
+        return;
+      }
+
+      setIsLoadingReceipts(true);
+      try {
+        const response = await fetch('https://api.azkopos.com/CustomerReceipt/GetReceipt_Payment?TypeID=1', {
+          method: 'GET',
+          headers: {
+            ConnectionString: connString,
+          },
+        });
+
+        if (!response.ok) {
+          throw new Error('Receipt request failed.');
+        }
+
+        const data = await response.json();
+        if (!Array.isArray(data) || data.some((item) => (
+          !item
+          || typeof item.partyName !== 'string'
+          || typeof item.paymentDate !== 'string'
+          || !Number.isFinite(item.amount)
+          || typeof item.recordID !== 'string'
+          || typeof item.paymentMode !== 'string'
+        ))) {
+          throw new Error('Receipt response is invalid.');
+        }
+
+        if (isActive) {
+          setReceipts(data);
+        }
+      } catch {
+        if (isActive) {
+          setReceiptLoadError('Unable to load receipts. Please try again.');
+        }
+      } finally {
+        if (isActive) {
+          setIsLoadingReceipts(false);
+        }
+      }
+    }
+
+    loadReceipts();
+    return () => {
+      isActive = false;
+    };
+  }, [connString, reloadReceiptsKey]);
 
   useEffect(() => {
     if (!isAddingReceipt) {
@@ -107,6 +204,7 @@ function CustomerReceiptPage() {
 
     let isActive = true;
     setCreditInvoices([]);
+    setSelectedSaleIDs([]);
     setCreditInvoiceLoadError('');
 
     if (!customer) {
@@ -155,6 +253,7 @@ function CustomerReceiptPage() {
 
         if (isActive) {
           setCreditInvoices(data);
+          setSelectedSaleIDs(data.map((invoice) => String(invoice.documentID)));
         }
       } catch {
         if (isActive) {
@@ -184,12 +283,222 @@ function CustomerReceiptPage() {
     (customerOption) => String(customerOption.partyID) === customer,
   )?.name || '';
 
+  const saveReceipt = async () => {
+    setReceiptSaveError('');
+    setReceiptSaveMessage('');
+
+    if (typeof connString !== 'string' || !connString.trim() || !Number.isFinite(userID)) {
+      setReceiptSaveError('Unable to save receipt. Please sign in again.');
+      return;
+    }
+
+    const customerID = Number(customer);
+    if (!Number.isSafeInteger(customerID) || customerID <= 0) {
+      setReceiptSaveError('Select a customer before saving.');
+      return;
+    }
+
+    const selectedInvoices = creditInvoices.filter(
+      (invoice) => selectedSaleIDs.includes(String(invoice.documentID)),
+    );
+    if (selectedInvoices.length === 0) {
+      setReceiptSaveError('Select at least one sale before saving.');
+      return;
+    }
+
+    const amount = Number(amountReceived);
+    if (!receiptDate || !Number.isSafeInteger(amount) || amount <= 0 || amount > 2147483647) {
+      setReceiptSaveError('Enter a receipt date and a whole-number amount greater than zero.');
+      return;
+    }
+
+    setIsSavingReceipt(true);
+    let remainingOffer = amount;
+    let realizedAmount = 0;
+    let savedReceiptCount = 0;
+    try {
+      const recordID = getReceiptRecordID();
+      for (const invoice of selectedInvoices) {
+        if (remainingOffer <= 0) {
+          break;
+        }
+
+        const saleID = Number(invoice.documentID);
+        const remainingCredit = convertToInt32(invoice.remainingAmount);
+        if (!Number.isSafeInteger(saleID) || saleID <= 0 || remainingCredit < 0) {
+          throw new Error('Selected credit invoice data is invalid.');
+        }
+
+        const paymentAmount = Math.min(remainingCredit, remainingOffer);
+        if (paymentAmount <= 0) {
+          continue;
+        }
+
+        const receipt = {
+          RecordID: recordID,
+          SaleID: saleID,
+          CustomerID: customerID,
+          PaymentMode: Number(paymentMode),
+          PaymentDate: receiptDate,
+          Amount: paymentAmount,
+          Remarks: remarks.trim(),
+          ReferenceNo: referenceNo.trim(),
+        };
+        const response = await fetch('https://api.azkopos.com/CustomerReceipt/InsertUpdateReceipt', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ConnectionString: connString,
+          },
+          body: JSON.stringify({
+            UserID: userID,
+            TypeID: 1,
+            JsonString: JSON.stringify(receipt),
+          }),
+        });
+
+        if (!response.ok) {
+          throw new Error(`Receipt save request failed for sale ${saleID}.`);
+        }
+
+        const result = await response.json();
+        if (!result || typeof result.status !== 'boolean') {
+          throw new Error('Receipt response is invalid. Please try again.');
+        }
+
+        if (!result.status) {
+          throw new Error(
+            typeof result.message === 'string' && result.message
+              ? result.message
+              : `Unable to save receipt for sale ${saleID}.`,
+          );
+        }
+
+        savedReceiptCount += 1;
+        realizedAmount += paymentAmount;
+        remainingOffer -= paymentAmount;
+      }
+
+      if (savedReceiptCount === 0) {
+        setReceiptSaveError('No receipt was saved because the selected sales have no outstanding balance.');
+        return;
+      }
+
+      setReceiptSaveMessage(
+        `Receipt saved successfully. Applied ${realizedAmount} across ${savedReceiptCount} sale(s).`,
+      );
+      setReloadReceiptsKey((key) => key + 1);
+      setIsAddingReceipt(false);
+    } catch (error) {
+      const errorMessage = error instanceof Error
+        ? error.message
+        : 'Unable to save receipt. Please try again.';
+      setReceiptSaveError(
+        savedReceiptCount > 0
+          ? `${errorMessage} ${savedReceiptCount} payment(s) were already saved; review the receipts before retrying.`
+          : errorMessage,
+      );
+      if (savedReceiptCount > 0) {
+        setReloadReceiptsKey((key) => key + 1);
+        setReloadCreditInvoicesKey((key) => key + 1);
+      }
+    } finally {
+      setIsSavingReceipt(false);
+    }
+  };
+
+  const deleteReceipt = async (receipt) => {
+    if (isDeletingReceiptID !== null) {
+      return;
+    }
+
+    if (!window.confirm('Are you sure you want to Delete?')) {
+      return;
+    }
+
+    setReceiptDeleteError('');
+    setReceiptDeleteMessage('');
+
+    if (
+      typeof connString !== 'string'
+      || !connString.trim()
+      || !Number.isFinite(userID)
+    ) {
+      setReceiptDeleteError('Unable to delete receipt. Please sign in again.');
+      return;
+    }
+
+    if (
+      typeof receipt.recordID !== 'string'
+      || !receipt.recordID.trim()
+      || typeof receipt.paymentDate !== 'string'
+      || !receipt.paymentDate.trim()
+    ) {
+      setReceiptDeleteError('Unable to delete receipt. Record ID and payment date are required.');
+      return;
+    }
+
+    setIsDeletingReceiptID(receipt.recordID);
+    try {
+      const response = await fetch('https://api.azkopos.com/CustomerReceipt/InsertUpdateReceipt', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ConnectionString: connString,
+        },
+        body: JSON.stringify({
+          UserID: userID,
+          TypeID: 2,
+          JsonString: JSON.stringify({
+            RecordID: receipt.recordID,
+            SaleID: 0,
+            CustomerID: 0,
+            PaymentMode: 0,
+            PaymentDate: receipt.paymentDate.slice(0, 10),
+            Amount: 0,
+            Remarks: '',
+            ReferenceNo: '',
+          }),
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error('Receipt delete request failed.');
+      }
+
+      const result = await response.json();
+      if (!result || typeof result.status !== 'boolean') {
+        throw new Error('Receipt delete response is invalid.');
+      }
+
+      if (!result.status) {
+        throw new Error(
+          typeof result.message === 'string' && result.message
+            ? result.message
+            : 'Unable to delete receipt.',
+        );
+      }
+
+      setReceiptDeleteMessage(result.message || 'Receipt deleted successfully.');
+      setReceipts((currentReceipts) => currentReceipts.filter(
+        (currentReceipt) => currentReceipt.recordID !== receipt.recordID,
+      ));
+    } catch (error) {
+      setReceiptDeleteError(
+        error instanceof Error ? error.message : 'Unable to delete receipt. Please try again.',
+      );
+    } finally {
+      setIsDeletingReceiptID(null);
+    }
+  };
+
   return (
     <div
       className={`section-page customer-receipt-page${isAddingReceipt ? ' is-adding-receipt' : ''}`}
       data-testid="customer-receipt-page"
     >
       <h1>Accounts / Customer Receipt</h1>
+      {receiptSaveMessage && <p role="status">{receiptSaveMessage}</p>}
 
       {!isAddingReceipt ? (
         <section className="customer-receipt-card" aria-label="Customer receipt list">
@@ -209,6 +518,12 @@ function CustomerReceiptPage() {
               onClick={() => {
                 setReceiptDate(getCurrentDateValue());
                 setAmountReceived('');
+                setPaymentMode('1');
+                setReferenceNo('');
+                setRemarks('');
+                setSelectedSaleIDs([]);
+                setReceiptSaveError('');
+                setReceiptSaveMessage('');
                 setCustomer('');
                 setCustomerSearch('');
                 setIsCustomerDropdownOpen(false);
@@ -220,6 +535,8 @@ function CustomerReceiptPage() {
           </div>
 
           <div className="customer-receipt-table-wrap">
+            {receiptDeleteError && <p role="alert">{receiptDeleteError}</p>}
+            {receiptDeleteMessage && <p role="status">{receiptDeleteMessage}</p>}
             <table className="customer-receipt-table">
               <thead>
                 <tr>
@@ -231,13 +548,64 @@ function CustomerReceiptPage() {
                 </tr>
               </thead>
               <tbody>
-                <tr>
-                  <td colSpan="5" className="customer-receipt-empty-state">
-                    <span className="customer-receipt-empty-icon" aria-hidden="true">▤</span>
-                    <strong>No receipts yet</strong>
-                    <span>Customer receipts will appear here.</span>
-                  </td>
-                </tr>
+                {receiptLoadError ? (
+                  <tr>
+                    <td colSpan="5" className="customer-receipt-empty-state" role="alert">
+                      {receiptLoadError}{' '}
+                      <button type="button" onClick={() => setReloadReceiptsKey((key) => key + 1)}>
+                        Retry
+                      </button>
+                    </td>
+                  </tr>
+                ) : isLoadingReceipts ? (
+                  <tr>
+                    <td colSpan="5" className="customer-receipt-empty-state">Loading receipts...</td>
+                  </tr>
+                ) : receipts.length === 0 ? (
+                  <tr>
+                    <td colSpan="5" className="customer-receipt-empty-state">
+                      <span className="customer-receipt-empty-icon" aria-hidden="true">▤</span>
+                      <strong>No receipts yet</strong>
+                      <span>Customer receipts will appear here.</span>
+                    </td>
+                  </tr>
+                ) : receipts.map((receipt, index) => (
+                  <tr key={receipt.recordID || `${receipt.partyName}-${receipt.paymentDate}-${index}`}>
+                    <td data-label="Customer Name">{receipt.partyName}</td>
+                    <td data-label="Amount">{receipt.amount.toFixed(2)}</td>
+                    <td data-label="Payment Date">{formatReceiptDate(receipt.paymentDate.slice(0, 10))}</td>
+                    <td data-label="Payment Mode">{receipt.paymentMode}</td>
+                    <td data-label="Delete">
+                      <button
+                        className="customer-receipt-action-button customer-receipt-delete-button"
+                        type="button"
+                        aria-label={
+                          isDeletingReceiptID === receipt.recordID
+                            ? `Deleting receipt ${receipt.recordID}`
+                            : `Delete receipt ${receipt.recordID || 'without record ID'}`
+                        }
+                        title={
+                          receipt.recordID && receipt.paymentDate
+                            ? 'Delete receipt'
+                            : 'Receipt record ID and payment date are required to delete'
+                        }
+                        disabled={
+                          isDeletingReceiptID !== null
+                          || !receipt.recordID
+                          || !receipt.paymentDate
+                        }
+                        onClick={() => deleteReceipt(receipt)}
+                      >
+                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                          <polyline points="3 6 5 6 21 6" />
+                          <path d="M19 6l-1 14H6L5 6" />
+                          <path d="M10 11v6M14 11v6" />
+                          <path d="M9 6V4h6v2" />
+                        </svg>
+                      </button>
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
@@ -245,7 +613,83 @@ function CustomerReceiptPage() {
       ) : (
         <section className="customer-receipt-card customer-receipt-form-card" aria-label="Add customer receipt">
           <div className="customer-receipt-form-layout">
+            <aside
+              className="customer-receipt-credit-panel"
+              aria-labelledby="customer-receipt-credit-heading"
+            >
+              <h2 id="customer-receipt-credit-heading" className="customer-receipt-section-heading">
+                Pending Invoices
+              </h2>
+              <div className="customer-receipt-table-wrap">
+                <table className="customer-receipt-table customer-credit-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Sale ID</th>
+                      <th scope="col">Sale Date</th>
+                      <th scope="col">Amount</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {creditInvoiceLoadError ? (
+                      <tr>
+                        <td colSpan="3" className="customer-credit-empty" role="alert">
+                          {creditInvoiceLoadError}{' '}
+                          <button type="button" onClick={() => setReloadCreditInvoicesKey((key) => key + 1)}>
+                            Retry
+                          </button>
+                        </td>
+                      </tr>
+                    ) : isLoadingCreditInvoices ? (
+                      <tr>
+                        <td colSpan="3" className="customer-credit-empty" role="status">
+                          Loading credit invoices...
+                        </td>
+                      </tr>
+                    ) : creditInvoices.length > 0 ? creditInvoices.map((invoice) => (
+                      <tr key={invoice.documentID}>
+                        <td data-label="Sale ID">
+                          <label>
+                            <input
+                              type="checkbox"
+                              aria-label={`Select sale ${invoice.documentID}`}
+                              checked={selectedSaleIDs.includes(String(invoice.documentID))}
+                              onChange={(event) => {
+                                const isChecked = event.target.checked;
+                                const saleID = String(invoice.documentID);
+                                setSelectedSaleIDs((currentSaleIDs) => (
+                                  isChecked
+                                    ? currentSaleIDs.includes(saleID)
+                                      ? currentSaleIDs
+                                      : [...currentSaleIDs, saleID]
+                                    : currentSaleIDs.filter((currentSaleID) => currentSaleID !== saleID)
+                                ));
+                              }}
+                            />
+                            {invoice.documentID}
+                          </label>
+                        </td>
+                        <td data-label="Sale Date">{formatReceiptDate(invoice.documentDate.slice(0, 10))}</td>
+                        <td data-label="Amount">{invoice.remainingAmount.toFixed(2)}</td>
+                      </tr>
+                    )) : (
+                      <tr>
+                        <td colSpan="3" className="customer-credit-empty">
+                          {customer ? 'No credit invoices found.' : 'Select a customer to view credit invoices.'}
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="customer-receipt-credit-total">
+                <label htmlFor="receipt-total-credit">Total Credit</label>
+                <input id="receipt-total-credit" type="text" value={totalCredit.toFixed(2)} readOnly />
+              </div>
+            </aside>
+
             <div className="customer-receipt-fields">
+              <h2 className="customer-receipt-section-heading">Receipt Detail</h2>
               <div className="customer-receipt-field">
                 <label htmlFor="receipt-date">Receipt Date</label>
                 <div className="customer-receipt-date-picker">
@@ -403,83 +847,63 @@ function CustomerReceiptPage() {
 
               <div className="customer-receipt-field">
                 <label htmlFor="receipt-payment-mode">Payment Mode</label>
-                <select id="receipt-payment-mode" defaultValue="cash">
-                  <option value="cash">Cash</option>
-                  <option value="online">Online Transfer</option>
+                <select
+                  id="receipt-payment-mode"
+                  value={paymentMode}
+                  onChange={(event) => setPaymentMode(event.target.value)}
+                >
+                  <option value="1">Cash</option>
+                  <option value="2">Online Transfer</option>
                 </select>
               </div>
 
               <div className="customer-receipt-field">
                 <label htmlFor="receipt-reference">Reference #</label>
-                <input id="receipt-reference" type="text" placeholder="Reference #" />
+                <input
+                  id="receipt-reference"
+                  type="text"
+                  placeholder="Reference #"
+                  value={referenceNo}
+                  onChange={(event) => setReferenceNo(event.target.value)}
+                />
               </div>
 
               <div className="customer-receipt-field">
                 <label htmlFor="receipt-remarks">Remarks</label>
-                <input id="receipt-remarks" type="text" placeholder="Remarks" />
+                <input
+                  id="receipt-remarks"
+                  type="text"
+                  placeholder="Remarks"
+                  value={remarks}
+                  onChange={(event) => setRemarks(event.target.value)}
+                />
+              </div>
+              {receiptSaveError && <p role="alert">{receiptSaveError}</p>}
+              <div className="customer-receipt-form-actions">
+                <button
+                  className="customer-receipt-save-button"
+                  type="button"
+                  onClick={saveReceipt}
+                  disabled={isSavingReceipt || isLoadingCreditInvoices}
+                >
+                  {isSavingReceipt ? 'Saving...' : 'Save'}
+                </button>
+                <button
+                  className="customer-receipt-cancel-button"
+                  type="button"
+                  onClick={() => {
+                    setReceiptSaveError('');
+                    setIsAddingReceipt(false);
+                  }}
+                  disabled={isSavingReceipt}
+                >
+                  Cancel
+                </button>
               </div>
             </div>
 
-            <aside className="customer-receipt-credit-panel" aria-label="Customer credit">
-              <div className="customer-receipt-table-wrap">
-                <table className="customer-receipt-table customer-credit-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">Sale ID</th>
-                      <th scope="col">Sale Date</th>
-                      <th scope="col">Amount</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {creditInvoiceLoadError ? (
-                      <tr>
-                        <td colSpan="3" className="customer-credit-empty" role="alert">
-                          {creditInvoiceLoadError}{' '}
-                          <button type="button" onClick={() => setReloadCreditInvoicesKey((key) => key + 1)}>
-                            Retry
-                          </button>
-                        </td>
-                      </tr>
-                    ) : isLoadingCreditInvoices ? (
-                      <tr>
-                        <td colSpan="3" className="customer-credit-empty" role="status">
-                          Loading credit invoices...
-                        </td>
-                      </tr>
-                    ) : creditInvoices.length > 0 ? creditInvoices.map((invoice) => (
-                      <tr key={invoice.documentID}>
-                        <td data-label="Sale ID">{invoice.documentID}</td>
-                        <td data-label="Sale Date">{formatReceiptDate(invoice.documentDate.slice(0, 10))}</td>
-                        <td data-label="Amount">{invoice.remainingAmount.toFixed(2)}</td>
-                      </tr>
-                    )) : (
-                      <tr>
-                        <td colSpan="3" className="customer-credit-empty">
-                          {customer ? 'No credit invoices found.' : 'Select a customer to view credit invoices.'}
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-
-              <div className="customer-receipt-credit-total">
-                <label htmlFor="receipt-total-credit">Total Credit</label>
-                <input id="receipt-total-credit" type="text" value={totalCredit.toFixed(2)} readOnly />
-              </div>
-            </aside>
           </div>
 
-          <div className="customer-receipt-form-actions">
-            <button className="customer-receipt-save-button" type="button">Save</button>
-            <button
-              className="customer-receipt-cancel-button"
-              type="button"
-              onClick={() => setIsAddingReceipt(false)}
-            >
-              Cancel
-            </button>
-          </div>
         </section>
       )}
     </div>

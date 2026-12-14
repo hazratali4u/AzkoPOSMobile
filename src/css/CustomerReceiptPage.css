@@ -11,6 +11,10 @@
 .customer-receipt-table { width: 100%; border-collapse: collapse; }
 .customer-receipt-table th, .customer-receipt-table td { padding: 10px; border: 1px solid #ddd; text-align: left; font-size: 13px; }
 .customer-receipt-table th { color: #fff; background: #4caf50; font-weight: 500; }
+.customer-receipt-action-button { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border: 1px solid #c62828; border-radius: 6px; color: #fff; background: #e53935; cursor: pointer; }
+.customer-receipt-action-button:hover:not(:disabled) { background: #c62828; }
+.customer-receipt-action-button:disabled { cursor: not-allowed; opacity: 0.55; }
+.customer-receipt-action-button svg { width: 16px; height: 16px; }
 .customer-receipt-empty-state { height: 190px; color: var(--muted); text-align: center !important; }
 .customer-receipt-empty-state > * { display: block; }
 .customer-receipt-empty-state strong { margin: 8px 0 4px; color: var(--ink); font-size: 14px; font-weight: 500; }
@@ -18,6 +22,9 @@
 .customer-receipt-form-card { padding: 28px; }
 .customer-receipt-form-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 28px; }
 .customer-receipt-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 18px; }
+.customer-receipt-section-heading { margin: 0 0 16px; color: var(--ink); font-size: 16px; font-weight: 500; }
+.customer-receipt-fields > .customer-receipt-section-heading { grid-column: 1 / -1; margin-bottom: 0; }
+.customer-receipt-fields > [role="alert"] { grid-column: 1 / -1; margin: 0; }
 .customer-receipt-field { display: grid; align-content: start; gap: 8px; min-width: 0; }
 .customer-receipt-field label, .customer-receipt-credit-total label { color: var(--ink); font-size: 13px; font-weight: 500; }
 .customer-receipt-field label span { color: #d9534f; }
@@ -43,7 +50,7 @@
 .customer-credit-empty { height: 110px; color: var(--muted); text-align: center !important; }
 .customer-receipt-credit-total { display: grid; grid-template-columns: 1fr minmax(110px, 42%); align-items: center; gap: 12px; margin-top: 18px; }
 .customer-receipt-credit-total input { background: #f7f8fb; text-align: right; }
-.customer-receipt-form-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; }
+.customer-receipt-form-actions { display: flex; flex-wrap: wrap; grid-column: 1 / -1; gap: 10px; margin-top: 8px; }
 .customer-receipt-form-actions button { min-width: 88px; min-height: 40px; padding: 10px 18px; border: 1px solid transparent; border-radius: 4px; color: #fff; font: inherit; font-size: 13px; cursor: pointer; }
 .customer-receipt-save-button { border-color: #3f50f6 !important; background: #3f50f6; }
 .customer-receipt-cancel-button { border-color: #ff3ca6 !important; background: #ff3ca6; }

@@ -20,12 +20,51 @@ function getCurrentDateValue() {
   return `${year}-${month}-${day}`;
 }
 
+function getPaymentRecordID() {
+  const date = new Date();
+  const year = String(date.getFullYear());
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  const hours = String(date.getHours()).padStart(2, '0');
+  const minutes = String(date.getMinutes()).padStart(2, '0');
+  const seconds = String(date.getSeconds()).padStart(2, '0');
+  return `${year}${month}${day}${hours}${minutes}${seconds}`;
+}
+
+function convertToInt32(value) {
+  if (!Number.isFinite(value) || value < -2147483648 || value > 2147483647) {
+    throw new Error('Credit invoice amount is invalid.');
+  }
+
+  const lower = Math.floor(value);
+  const fraction = value - lower;
+  if (fraction === 0.5) {
+    return lower % 2 === 0 ? lower : lower + 1;
+  }
+  return Math.round(value);
+}
+
 function SupplierPaymentPage() {
   const user = useUser();
   const connString = user && user.connString;
+  const userID = user && user.userID;
   const [isAddingPayment, setIsAddingPayment] = useState(false);
   const [paymentDate, setPaymentDate] = useState(getCurrentDateValue);
   const [amountPaid, setAmountPaid] = useState('');
+  const [paymentMode, setPaymentMode] = useState('1');
+  const [referenceNo, setReferenceNo] = useState('');
+  const [remarks, setRemarks] = useState('');
+  const [selectedPurchaseIDs, setSelectedPurchaseIDs] = useState([]);
+  const [isSavingPayment, setIsSavingPayment] = useState(false);
+  const [paymentSaveError, setPaymentSaveError] = useState('');
+  const [paymentSaveMessage, setPaymentSaveMessage] = useState('');
+  const [isDeletingPaymentID, setIsDeletingPaymentID] = useState(null);
+  const [paymentDeleteError, setPaymentDeleteError] = useState('');
+  const [paymentDeleteMessage, setPaymentDeleteMessage] = useState('');
+  const [payments, setPayments] = useState([]);
+  const [isLoadingPayments, setIsLoadingPayments] = useState(false);
+  const [paymentLoadError, setPaymentLoadError] = useState('');
+  const [reloadPaymentsKey, setReloadPaymentsKey] = useState(0);
   const [suppliers, setSuppliers] = useState([]);
   const [isLoadingSuppliers, setIsLoadingSuppliers] = useState(false);
   const [supplierLoadError, setSupplierLoadError] = useState('');
@@ -39,6 +78,64 @@ function SupplierPaymentPage() {
   const [creditInvoiceLoadError, setCreditInvoiceLoadError] = useState('');
   const [reloadCreditInvoicesKey, setReloadCreditInvoicesKey] = useState(0);
   const paymentDatePickerRef = useRef(null);
+
+  useEffect(() => {
+    let isActive = true;
+
+    async function loadPayments() {
+      setPayments([]);
+      setPaymentLoadError('');
+
+      if (typeof connString !== 'string' || !connString.trim()) {
+        setIsLoadingPayments(false);
+        setPaymentLoadError('Unable to load payments.');
+        return;
+      }
+
+      setIsLoadingPayments(true);
+      try {
+        const response = await fetch('https://api.azkopos.com/CustomerReceipt/GetReceipt_Payment?TypeID=2', {
+          method: 'GET',
+          headers: {
+            ConnectionString: connString,
+          },
+        });
+
+        if (!response.ok) {
+          throw new Error('Payment request failed.');
+        }
+
+        const data = await response.json();
+        if (!Array.isArray(data) || data.some((item) => (
+          !item
+          || typeof item.partyName !== 'string'
+          || typeof item.paymentDate !== 'string'
+          || !Number.isFinite(item.amount)
+          || typeof item.recordID !== 'string'
+          || typeof item.paymentMode !== 'string'
+        ))) {
+          throw new Error('Payment response is invalid.');
+        }
+
+        if (isActive) {
+          setPayments(data);
+        }
+      } catch {
+        if (isActive) {
+          setPaymentLoadError('Unable to load payments. Please try again.');
+        }
+      } finally {
+        if (isActive) {
+          setIsLoadingPayments(false);
+        }
+      }
+    }
+
+    loadPayments();
+    return () => {
+      isActive = false;
+    };
+  }, [connString, reloadPaymentsKey]);
 
   useEffect(() => {
     if (!isAddingPayment) {
@@ -107,6 +204,7 @@ function SupplierPaymentPage() {
 
     let isActive = true;
     setCreditInvoices([]);
+    setSelectedPurchaseIDs([]);
     setCreditInvoiceLoadError('');
 
     if (!supplier) {
@@ -155,6 +253,7 @@ function SupplierPaymentPage() {
 
         if (isActive) {
           setCreditInvoices(data);
+          setSelectedPurchaseIDs(data.map((invoice) => String(invoice.documentID)));
         }
       } catch {
         if (isActive) {
@@ -184,15 +283,247 @@ function SupplierPaymentPage() {
     (supplierOption) => String(supplierOption.partyID) === supplier,
   )?.name || '';
 
+  const savePayment = async () => {
+    setPaymentSaveError('');
+    setPaymentSaveMessage('');
+
+    if (typeof connString !== 'string' || !connString.trim() || !Number.isFinite(userID)) {
+      setPaymentSaveError('Unable to save payment. Please sign in again.');
+      return;
+    }
+
+    const supplierID = Number(supplier);
+    if (!Number.isSafeInteger(supplierID) || supplierID <= 0) {
+      setPaymentSaveError('Select a supplier before saving.');
+      return;
+    }
+
+    const selectedInvoices = creditInvoices.filter(
+      (invoice) => selectedPurchaseIDs.includes(String(invoice.documentID)),
+    );
+    if (selectedInvoices.length === 0) {
+      setPaymentSaveError('Select at least one purchase before saving.');
+      return;
+    }
+
+    const amount = Number(amountPaid);
+    if (!paymentDate || !Number.isSafeInteger(amount) || amount <= 0 || amount > 2147483647) {
+      setPaymentSaveError('Enter a payment date and a whole-number amount greater than zero.');
+      return;
+    }
+
+    setIsSavingPayment(true);
+    let remainingOffer = amount;
+    let realizedAmount = 0;
+    let savedPaymentCount = 0;
+    try {
+      const recordID = getPaymentRecordID();
+      for (const invoice of selectedInvoices) {
+        if (remainingOffer <= 0) {
+          break;
+        }
+
+        const purchaseID = Number(invoice.documentID);
+        const remainingCredit = convertToInt32(invoice.remainingAmount);
+        if (!Number.isSafeInteger(purchaseID) || purchaseID <= 0 || remainingCredit < 0) {
+          throw new Error('Selected credit invoice data is invalid.');
+        }
+
+        const paymentAmount = Math.min(remainingCredit, remainingOffer);
+        if (paymentAmount <= 0) {
+          continue;
+        }
+
+        const payment = {
+          RecordID: recordID,
+          PurchaseID: purchaseID,
+          SupplierID: supplierID,
+          PaymentMode: Number(paymentMode),
+          PaymentDate: paymentDate,
+          Amount: paymentAmount,
+          Remarks: remarks.trim(),
+          ReferenceNo: referenceNo.trim(),
+        };
+        const response = await fetch('https://api.azkopos.com/SupplierPayment/InsertUpdatePayment', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ConnectionString: connString,
+          },
+          body: JSON.stringify({
+            UserID: userID,
+            TypeID: 1,
+            JsonString: JSON.stringify(payment),
+          }),
+        });
+
+        if (!response.ok) {
+          throw new Error(`Payment save request failed for purchase ${purchaseID}.`);
+        }
+
+        const result = await response.json();
+        if (!result || typeof result.status !== 'boolean') {
+          throw new Error('Payment response is invalid. Please try again.');
+        }
+
+        if (!result.status) {
+          throw new Error(
+            typeof result.message === 'string' && result.message
+              ? result.message
+              : `Unable to save payment for purchase ${purchaseID}.`,
+          );
+        }
+
+        savedPaymentCount += 1;
+        realizedAmount += paymentAmount;
+        remainingOffer -= paymentAmount;
+      }
+
+      if (savedPaymentCount === 0) {
+        setPaymentSaveError('No payment was saved because the selected purchases have no outstanding balance.');
+        return;
+      }
+
+      setPaymentSaveMessage(
+        `Payment saved successfully. Applied ${realizedAmount} across ${savedPaymentCount} purchase(s).`,
+      );
+      setReloadPaymentsKey((key) => key + 1);
+      setReloadCreditInvoicesKey((key) => key + 1);
+      setIsAddingPayment(false);
+    } catch (error) {
+      const errorMessage = error instanceof Error
+        ? error.message
+        : 'Unable to save payment. Please try again.';
+      setPaymentSaveError(
+        savedPaymentCount > 0
+          ? `${errorMessage} ${savedPaymentCount} payment(s) were already saved; review the payments before retrying.`
+          : errorMessage,
+      );
+      if (savedPaymentCount > 0) {
+        setReloadPaymentsKey((key) => key + 1);
+        setReloadCreditInvoicesKey((key) => key + 1);
+      }
+    } finally {
+      setIsSavingPayment(false);
+    }
+  };
+
+  const deletePayment = async (payment) => {
+    if (isDeletingPaymentID !== null) {
+      return;
+    }
+
+    if (!window.confirm('Are you sure you want to Delete?')) {
+      return;
+    }
+
+    setPaymentDeleteError('');
+    setPaymentDeleteMessage('');
+
+    if (typeof connString !== 'string' || !connString.trim() || !Number.isFinite(userID)) {
+      setPaymentDeleteError('Unable to delete payment. Please sign in again.');
+      return;
+    }
+
+    if (
+      typeof payment.recordID !== 'string'
+      || !payment.recordID.trim()
+      || typeof payment.paymentDate !== 'string'
+      || !payment.paymentDate.trim()
+    ) {
+      setPaymentDeleteError('Unable to delete payment. Record ID and payment date are required.');
+      return;
+    }
+
+    const paymentDateValue = payment.paymentDate.slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(paymentDateValue)) {
+      setPaymentDeleteError('Unable to delete payment. Payment date is invalid.');
+      return;
+    }
+
+    setIsDeletingPaymentID(payment.recordID);
+    try {
+      const deleteRequest = {
+        RecordID: payment.recordID,
+        PurchaseID: Number.isSafeInteger(Number(payment.purchaseID))
+          ? Number(payment.purchaseID)
+          : 0,
+        SupplierID: 0,
+        PaymentMode: 0,
+        PaymentDate: paymentDateValue,
+        Amount: 0,
+        Remarks: '',
+        ReferenceNo: '',
+      };
+      const response = await fetch('https://api.azkopos.com/SupplierPayment/InsertUpdatePayment', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ConnectionString: connString,
+        },
+        body: JSON.stringify({
+          UserID: userID,
+          TypeID: 2,
+          JsonString: JSON.stringify(deleteRequest),
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error('Payment delete request failed. Please try again.');
+      }
+
+      const result = await response.json();
+      if (!result || typeof result !== 'object') {
+        throw new Error('Payment delete response is invalid.');
+      }
+
+      if (result.status === false) {
+        throw new Error(
+          typeof result.message === 'string' && result.message
+            ? result.message
+            : 'Unable to delete payment.',
+        );
+      }
+
+      if (
+        result.status !== true
+        && (result.UserID !== userID
+          || result.TypeID !== 1
+          || result.JsonString !== JSON.stringify(deleteRequest))
+      ) {
+        throw new Error('Payment delete response is invalid.');
+      }
+
+      setPaymentDeleteMessage(
+        typeof result.message === 'string' && result.message
+          ? result.message
+          : 'Payment deleted successfully.',
+      );
+      setPayments((currentPayments) => currentPayments.filter(
+        (currentPayment) => currentPayment.recordID !== payment.recordID,
+      ));
+      setReloadPaymentsKey((key) => key + 1);
+    } catch (error) {
+      setPaymentDeleteError(
+        error instanceof Error ? error.message : 'Unable to delete payment. Please try again.',
+      );
+    } finally {
+      setIsDeletingPaymentID(null);
+    }
+  };
+
   return (
     <div
       className={`section-page supplier-payment-page${isAddingPayment ? ' is-adding-payment' : ''}`}
       data-testid="supplier-payment-page"
     >
       <h1>Accounts / Supplier Payment</h1>
+      {paymentSaveMessage && <p role="status">{paymentSaveMessage}</p>}
 
       {!isAddingPayment ? (
         <section className="supplier-payment-card" aria-label="Supplier payment list">
+          {paymentDeleteError && <p role="alert">{paymentDeleteError}</p>}
+          {paymentDeleteMessage && <p role="status">{paymentDeleteMessage}</p>}
           <div className="supplier-payment-toolbar">
             <label className="page-search-wrap">
               <span className="page-search-icon" aria-hidden="true">⌕</span>
@@ -209,6 +540,12 @@ function SupplierPaymentPage() {
               onClick={() => {
                 setPaymentDate(getCurrentDateValue());
                 setAmountPaid('');
+                setPaymentMode('1');
+                setReferenceNo('');
+                setRemarks('');
+                setSelectedPurchaseIDs([]);
+                setPaymentSaveError('');
+                setPaymentSaveMessage('');
                 setSupplier('');
                 setSupplierSearch('');
                 setIsSupplierDropdownOpen(false);
@@ -231,13 +568,52 @@ function SupplierPaymentPage() {
                 </tr>
               </thead>
               <tbody>
-                <tr>
-                  <td colSpan="5" className="supplier-payment-empty-state">
-                    <span className="supplier-payment-empty-icon" aria-hidden="true">▤</span>
-                    <strong>No payments yet</strong>
-                    <span>Supplier payments will appear here.</span>
-                  </td>
-                </tr>
+                {paymentLoadError ? (
+                  <tr>
+                    <td colSpan="5" className="supplier-payment-empty-state" role="alert">
+                      {paymentLoadError}{' '}
+                      <button type="button" onClick={() => setReloadPaymentsKey((key) => key + 1)}>
+                        Retry
+                      </button>
+                    </td>
+                  </tr>
+                ) : isLoadingPayments ? (
+                  <tr>
+                    <td colSpan="5" className="supplier-payment-empty-state">Loading payments...</td>
+                  </tr>
+                ) : payments.length === 0 ? (
+                  <tr>
+                    <td colSpan="5" className="supplier-payment-empty-state">
+                      <span className="supplier-payment-empty-icon" aria-hidden="true">▤</span>
+                      <strong>No payments yet</strong>
+                      <span>Supplier payments will appear here.</span>
+                    </td>
+                  </tr>
+                ) : payments.map((payment, index) => (
+                  <tr key={payment.recordID || `${payment.partyName}-${payment.paymentDate}-${index}`}>
+                    <td data-label="Supplier Name">{payment.partyName}</td>
+                    <td data-label="Amount">{payment.amount.toFixed(2)}</td>
+                    <td data-label="Payment Date">{formatPaymentDate(payment.paymentDate.slice(0, 10))}</td>
+                    <td data-label="Payment Mode">{payment.paymentMode}</td>
+                    <td data-label="Delete">
+                      <button
+                        className="supplier-payment-action-button supplier-payment-delete-button"
+                        type="button"
+                        aria-label={`Delete payment ${payment.recordID || ''}`}
+                        title="Delete payment"
+                        disabled={isDeletingPaymentID !== null}
+                        onClick={() => deletePayment(payment)}
+                      >
+                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                          <polyline points="3 6 5 6 21 6" />
+                          <path d="M19 6l-1 14H6L5 6" />
+                          <path d="M10 11v6M14 11v6" />
+                          <path d="M9 6V4h6v2" />
+                        </svg>
+                      </button>
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
@@ -245,7 +621,82 @@ function SupplierPaymentPage() {
       ) : (
         <section className="supplier-payment-card supplier-payment-form-card" aria-label="Add supplier payment">
           <div className="supplier-payment-form-layout">
+            <aside className="supplier-payment-credit-panel" aria-labelledby="supplier-payment-credit-heading">
+              <h2 id="supplier-payment-credit-heading" className="supplier-payment-section-heading">
+                Pending Invoices
+              </h2>
+              <div className="supplier-payment-table-wrap">
+                <table className="supplier-payment-table supplier-credit-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Purchase ID</th>
+                      <th scope="col">Purchase Date</th>
+                      <th scope="col">Amount</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {creditInvoiceLoadError ? (
+                      <tr>
+                        <td colSpan="3" className="supplier-credit-empty" role="alert">
+                          {creditInvoiceLoadError}{' '}
+                          <button type="button" onClick={() => setReloadCreditInvoicesKey((key) => key + 1)}>
+                            Retry
+                          </button>
+                        </td>
+                      </tr>
+                    ) : isLoadingCreditInvoices ? (
+                      <tr>
+                        <td colSpan="3" className="supplier-credit-empty" role="status">
+                          Loading credit invoices...
+                        </td>
+                      </tr>
+                    ) : creditInvoices.length > 0 ? creditInvoices.map((invoice) => (
+                      <tr key={invoice.documentID}>
+                        <td data-label="Purchase ID">
+                          <label>
+                            <input
+                              type="checkbox"
+                              aria-label={`Select purchase ${invoice.documentID}`}
+                              checked={selectedPurchaseIDs.includes(String(invoice.documentID))}
+                              onChange={(event) => {
+                                const isChecked = event.target.checked;
+                                const purchaseID = String(invoice.documentID);
+                                setSelectedPurchaseIDs((currentPurchaseIDs) => (
+                                  isChecked
+                                    ? currentPurchaseIDs.includes(purchaseID)
+                                      ? currentPurchaseIDs
+                                      : [...currentPurchaseIDs, purchaseID]
+                                    : currentPurchaseIDs.filter(
+                                      (currentPurchaseID) => currentPurchaseID !== purchaseID,
+                                    )
+                                ));
+                              }}
+                            />
+                            {invoice.documentID}
+                          </label>
+                        </td>
+                        <td data-label="Purchase Date">{formatPaymentDate(invoice.documentDate.slice(0, 10))}</td>
+                        <td data-label="Amount">{invoice.remainingAmount.toFixed(2)}</td>
+                      </tr>
+                    )) : (
+                      <tr>
+                        <td colSpan="3" className="supplier-credit-empty">
+                          {supplier ? 'No credit invoices found.' : 'Select a supplier to view credit invoices.'}
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="supplier-payment-credit-total">
+                <label htmlFor="supplier-payment-total-credit">Total Credit</label>
+                <input id="supplier-payment-total-credit" type="text" value={totalCredit.toFixed(2)} readOnly />
+              </div>
+            </aside>
+
             <div className="supplier-payment-fields">
+              <h2 className="supplier-payment-section-heading">Payment Detail</h2>
               <div className="supplier-payment-field">
                 <label htmlFor="supplier-payment-date">Payment Date</label>
                 <div className="supplier-payment-date-picker">
@@ -403,83 +854,63 @@ function SupplierPaymentPage() {
 
               <div className="supplier-payment-field">
                 <label htmlFor="supplier-payment-mode">Payment Mode</label>
-                <select id="supplier-payment-mode" defaultValue="cash">
-                  <option value="cash">Cash</option>
-                  <option value="online">Online Transfer</option>
+                <select
+                  id="supplier-payment-mode"
+                  value={paymentMode}
+                  onChange={(event) => setPaymentMode(event.target.value)}
+                >
+                  <option value="1">Cash</option>
+                  <option value="2">Online Transfer</option>
                 </select>
               </div>
 
               <div className="supplier-payment-field">
                 <label htmlFor="supplier-payment-reference">Reference #</label>
-                <input id="supplier-payment-reference" type="text" placeholder="Reference #" />
+                <input
+                  id="supplier-payment-reference"
+                  type="text"
+                  placeholder="Reference #"
+                  value={referenceNo}
+                  onChange={(event) => setReferenceNo(event.target.value)}
+                />
               </div>
 
               <div className="supplier-payment-field">
                 <label htmlFor="supplier-payment-remarks">Remarks</label>
-                <input id="supplier-payment-remarks" type="text" placeholder="Remarks" />
+                <input
+                  id="supplier-payment-remarks"
+                  type="text"
+                  placeholder="Remarks"
+                  value={remarks}
+                  onChange={(event) => setRemarks(event.target.value)}
+                />
+              </div>
+              {paymentSaveError && <p role="alert">{paymentSaveError}</p>}
+              <div className="supplier-payment-form-actions">
+                <button
+                  className="supplier-payment-save-button"
+                  type="button"
+                  onClick={savePayment}
+                  disabled={isSavingPayment || isLoadingCreditInvoices}
+                >
+                  {isSavingPayment ? 'Saving...' : 'Save'}
+                </button>
+                <button
+                  className="supplier-payment-cancel-button"
+                  type="button"
+                  onClick={() => {
+                    setPaymentSaveError('');
+                    setIsAddingPayment(false);
+                  }}
+                  disabled={isSavingPayment}
+                >
+                  Cancel
+                </button>
               </div>
             </div>
 
-            <aside className="supplier-payment-credit-panel" aria-label="Supplier credit">
-              <div className="supplier-payment-table-wrap">
-                <table className="supplier-payment-table supplier-credit-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">Purchase ID</th>
-                      <th scope="col">Purchase Date</th>
-                      <th scope="col">Amount</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {creditInvoiceLoadError ? (
-                      <tr>
-                        <td colSpan="3" className="supplier-credit-empty" role="alert">
-                          {creditInvoiceLoadError}{' '}
-                          <button type="button" onClick={() => setReloadCreditInvoicesKey((key) => key + 1)}>
-                            Retry
-                          </button>
-                        </td>
-                      </tr>
-                    ) : isLoadingCreditInvoices ? (
-                      <tr>
-                        <td colSpan="3" className="supplier-credit-empty" role="status">
-                          Loading credit invoices...
-                        </td>
-                      </tr>
-                    ) : creditInvoices.length > 0 ? creditInvoices.map((invoice) => (
-                      <tr key={invoice.documentID}>
-                        <td data-label="Purchase ID">{invoice.documentID}</td>
-                        <td data-label="Purchase Date">{formatPaymentDate(invoice.documentDate.slice(0, 10))}</td>
-                        <td data-label="Amount">{invoice.remainingAmount.toFixed(2)}</td>
-                      </tr>
-                    )) : (
-                      <tr>
-                        <td colSpan="3" className="supplier-credit-empty">
-                          {supplier ? 'No credit invoices found.' : 'Select a supplier to view credit invoices.'}
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-
-              <div className="supplier-payment-credit-total">
-                <label htmlFor="supplier-payment-total-credit">Total Credit</label>
-                <input id="supplier-payment-total-credit" type="text" value={totalCredit.toFixed(2)} readOnly />
-              </div>
-            </aside>
           </div>
 
-          <div className="supplier-payment-form-actions">
-            <button className="supplier-payment-save-button" type="button">Save</button>
-            <button
-              className="supplier-payment-cancel-button"
-              type="button"
-              onClick={() => setIsAddingPayment(false)}
-            >
-              Cancel
-            </button>
-          </div>
         </section>
       )}
     </div>
