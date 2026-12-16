@@ -277,7 +277,7 @@ function RptDocumentWisePage() {
         ToDate: toDate,
       });
       const response = await fetch(
-        `${API_BASE_URL}/DocumentWise/GetDocumentWiseSalesData?${params.toString()}`,
+        `${API_BASE_URL}/DocumentWise/GetDocumentWiseData?${params.toString()}`,
         {
           method: 'GET',
           headers: {
@@ -363,7 +363,7 @@ function RptDocumentWisePage() {
         TypeID: selectedType === 'sales' ? '1' : '2',
       });
       const response = await fetch(
-        `${API_BASE_URL}/DocumentWise/GetDocumentSaleDetailData?${params.toString()}`,
+        `${API_BASE_URL}/DocumentWise/GetDocumentDetailData?${params.toString()}`,
         {
           method: 'GET',
           headers: {
@@ -686,16 +686,6 @@ function RptDocumentWisePage() {
             <header className="document-report-preview-header">
               <h2 id="document-report-preview-title">{previewDocumentLabel} Detail Preview</h2>
               <div className="document-report-preview-actions">
-                {isPurchasePreview && (
-                  <button
-                    className="document-report-export-button"
-                    type="button"
-                    onClick={() => window.print()}
-                    disabled={isLoadingDocumentDetails || Boolean(documentDetailError)}
-                  >
-                    Print
-                  </button>
-                )}
                 <button
                   className="document-report-export-button"
                   type="button"

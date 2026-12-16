@@ -1,0 +1,25 @@
+.expense-report-fields { display: grid; grid-template-columns: minmax(200px, 1fr) repeat(2, minmax(160px, .8fr)) auto; align-items: end; gap: 18px; }
+.expense-report-head-field { min-width: 0; }
+.expense-report-head-select { position: relative; }
+.expense-report-head-select > input { width: 100%; min-height: 42px; padding: 10px 12px; border: 1px solid #d9deea; border-radius: 4px; color: var(--ink); background: #fff; font: inherit; font-size: 13px; }
+.expense-report-head-select > input:focus { border-color: #8d99f8; outline: none; box-shadow: 0 0 0 3px rgb(63 80 246 / 9%); }
+.expense-report-head-select > input:disabled { background: #f7f8fb; cursor: not-allowed; }
+.expense-report-head-select ul { position: absolute; top: calc(100% + 3px); right: 0; left: 0; z-index: 20; max-height: 220px; margin: 0; padding: 4px 0; border: 1px solid #d9deea; border-radius: 4px; background: #fff; box-shadow: 0 5px 15px rgb(30 40 70 / 12%); list-style: none; overflow-y: auto; }
+.expense-report-head-select li { padding: 9px 12px; color: var(--ink); font-size: 13px; cursor: pointer; }
+.expense-report-head-select li.is-active, .expense-report-head-select li:hover { background: #f1f3ff; }
+.expense-report-head-select .expense-report-head-empty { color: var(--muted); cursor: default; }
+.expense-report-option-error { margin: 0; padding: 8px 10px; font-size: 12px; }
+.expense-report-option-error button { padding: 0; border: 0; color: inherit; background: transparent; font: inherit; text-decoration: underline; cursor: pointer; }
+.expense-report-period { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 20px; margin-bottom: 20px; font-size: 13px; }
+.expense-report-amount { text-align: right !important; }
+
+@media (max-width: 900px) {
+  .expense-report-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 600px) {
+  .expense-report-fields { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .expense-report-fields > .document-report-get-button { width: 100%; }
+  .expense-report-period { flex-direction: column; }
+  .expense-report-amount::before { text-align: left; }
+}
