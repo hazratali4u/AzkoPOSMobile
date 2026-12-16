@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { API_BASE_URL } from '../api';
 import { useUser } from '../UserContext';
 import '../css/ShopPage.css';
 
@@ -30,7 +31,7 @@ function ShopPage() {
       }
 
       try {
-        const response = await fetch('https://api.azkopos.com/AzkoAPI/GetShopData', {
+        const response = await fetch(API_BASE_URL + '/AzkoAPI/GetShopData', {
           method: 'GET',
           headers: {
             ConnectionString: connString,
@@ -104,7 +105,7 @@ function ShopPage() {
 
     setIsSaving(true);
     try {
-      const response = await fetch('https://api.azkopos.com/AzkoAPI/UpdateShop', {
+      const response = await fetch(API_BASE_URL + '/AzkoAPI/UpdateShop', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { API_BASE_URL } from '../api';
 import { useUser } from '../UserContext';
 import '../css/PartyPage.css';
 
@@ -43,7 +44,7 @@ function PartyPage() {
       setLoadError('');
 
       try {
-        const response = await fetch('https://api.azkopos.com/Party/GetAllPartyData?TypeID=1', {
+        const response = await fetch(API_BASE_URL + '/Party/GetAllPartyData?TypeID=1', {
           method: 'GET',
           headers: {
             ConnectionString: connString,
@@ -145,7 +146,7 @@ function PartyPage() {
 
     setIsSaving(true);
     try {
-      const response = await fetch('https://api.azkopos.com/Party/InsertUpdateParty', {
+      const response = await fetch(API_BASE_URL + '/Party/InsertUpdateParty', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -201,7 +202,7 @@ function PartyPage() {
     setSaveMessage('');
     setIsUpdatingStatus(true);
     try {
-      const response = await fetch('https://api.azkopos.com/Party/InsertUpdateParty', {
+      const response = await fetch(API_BASE_URL + '/Party/InsertUpdateParty', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { API_BASE_URL } from '../api';
 import { useUser } from '../UserContext';
 import '../css/UserPage.css';
 
@@ -20,6 +21,7 @@ function UserPage() {
   const [search, setSearch] = useState('');
   const [editingIndex, setEditingIndex] = useState(null);
   const [formUser, setFormUser] = useState(emptyUser);
+  const [isPasswordVisible, setIsPasswordVisible] = useState(false);
   const [isAddingUser, setIsAddingUser] = useState(false);
   const [errors, setErrors] = useState({});
   const [isLoading, setIsLoading] = useState(Boolean(connString));
@@ -44,7 +46,7 @@ function UserPage() {
       setLoadError('');
 
       try {
-        const response = await fetch('https://api.azkopos.com/AzkoAPI/GetAllUserData?TypeID=2', {
+        const response = await fetch(API_BASE_URL + '/AzkoAPI/GetAllUserData?TypeID=2', {
           method: 'GET',
           headers: {
             ConnectionString: connString,
@@ -147,7 +149,7 @@ function UserPage() {
 
     setIsSaving(true);
     try {
-      const response = await fetch('https://api.azkopos.com/AzkoAPI/InsertUpdateUser', {
+      const response = await fetch(API_BASE_URL + '/AzkoAPI/InsertUpdateUser', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -203,7 +205,7 @@ function UserPage() {
     setSaveMessage('');
     setIsUpdatingStatus(true);
     try {
-      const response = await fetch('https://api.azkopos.com/AzkoAPI/InsertUpdateUser', {
+      const response = await fetch(API_BASE_URL + '/AzkoAPI/InsertUpdateUser', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -341,19 +343,40 @@ function UserPage() {
             </div>
             <div className="user-form-field">
               <label htmlFor="user-password">Password <span aria-hidden="true">*</span></label>
-              <input
-                id="user-password"
-                type="password"
-                placeholder="Password"
-                value={formUser.password}
-                aria-invalid={Boolean(errors.password)}
-                aria-describedby={errors.password ? 'user-password-error' : undefined}
-                onChange={(event) => {
-                  const password = event.target.value;
-                  setFormUser({ ...formUser, password });
-                  if (password.trim()) setErrors((current) => ({ ...current, password: '' }));
-                }}
-              />
+              <div className="user-password-field">
+                <input
+                  id="user-password"
+                  type={isPasswordVisible ? 'text' : 'password'}
+                  placeholder="Password"
+                  value={formUser.password}
+                  aria-invalid={Boolean(errors.password)}
+                  aria-describedby={errors.password ? 'user-password-error' : undefined}
+                  onChange={(event) => {
+                    const password = event.target.value;
+                    setFormUser({ ...formUser, password });
+                    if (password.trim()) setErrors((current) => ({ ...current, password: '' }));
+                  }}
+                />
+                <button
+                  type="button"
+                  className="user-password-toggle"
+                  aria-label={isPasswordVisible ? 'Hide password' : 'Show password'}
+                  aria-pressed={isPasswordVisible}
+                  onClick={() => setIsPasswordVisible((visible) => !visible)}
+                >
+                  {isPasswordVisible ? (
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M3 3l18 18M10.6 10.6a2 2 0 002.8 2.8" />
+                      <path d="M9.9 5.2A10.7 10.7 0 0112 5c5.5 0 9 7 9 7a15.8 15.8 0 01-3 3.8M6.2 6.2C3.9 7.7 3 12 3 12s3.5 7 9 7a9.8 9.8 0 004.1-.9" />
+                    </svg>
+                  ) : (
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M3 12s3.5-7 9-7 9 7 9 7-3.5 7-9 7-9-7-9-7z" />
+                      <circle cx="12" cy="12" r="2.5" />
+                    </svg>
+                  )}
+                </button>
+              </div>
               {errors.password && <span id="user-password-error" className="required-field-error" role="alert">{errors.password}</span>}
             </div>
             <div className="user-form-field">

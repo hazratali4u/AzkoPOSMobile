@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { API_BASE_URL } from '../api';
 import { useUser } from '../UserContext';
 import '../css/ExpenseEntryPage.css';
 
@@ -100,7 +101,7 @@ function ExpenseEntryPage() {
       setIsLoadingExpenses(true);
       try {
         const response = await fetch(
-          `https://api.azkopos.com/Expense/GetExpenseData?UserID=${encodeURIComponent(userID)}&TypeID=1`,
+          `${API_BASE_URL}/Expense/GetExpenseData?UserID=${encodeURIComponent(userID)}&TypeID=1`,
           {
             method: 'GET',
             headers: {
@@ -172,7 +173,7 @@ function ExpenseEntryPage() {
 
       setIsLoadingExpenseHeads(true);
       try {
-        const response = await fetch('https://api.azkopos.com/ExpenseHead/GetAllExpenseHeadData?TypeID=2', {
+        const response = await fetch(API_BASE_URL + '/ExpenseHead/GetAllExpenseHeadData?TypeID=2', {
           method: 'GET',
           headers: {
             ConnectionString: connString,
@@ -271,7 +272,7 @@ function ExpenseEntryPage() {
 
     setIsSavingExpense(true);
     try {
-      const response = await fetch('https://api.azkopos.com/Expense/InsertUpdateExpense', {
+      const response = await fetch(API_BASE_URL + '/Expense/InsertUpdateExpense', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -369,7 +370,7 @@ function ExpenseEntryPage() {
         UserID: String(userID),
       });
       const response = await fetch(
-        `https://api.azkopos.com/Expense/DeleteExpense?${params.toString()}`,
+        `${API_BASE_URL}/Expense/DeleteExpense?${params.toString()}`,
         {
           method: 'POST',
           headers: {

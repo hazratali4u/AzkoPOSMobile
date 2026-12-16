@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { API_BASE_URL } from '../api';
 import { useUser } from '../UserContext';
 import '../css/ModelPage.css';
 
@@ -42,7 +43,7 @@ function ModelPage() {
       setModelLoadError('');
 
       try {
-        const response = await fetch('https://api.azkopos.com/Model/GetAllModelData?TypeID=1&CompanyID=0', {
+        const response = await fetch(API_BASE_URL + '/Model/GetAllModelData?TypeID=1&CompanyID=0', {
           method: 'GET',
           headers: {
             ConnectionString: connString,
@@ -107,7 +108,7 @@ function ModelPage() {
       setCompanyLoadError('');
 
       try {
-        const response = await fetch('https://api.azkopos.com/Company/GetCompanyData?TypeID=2', {
+        const response = await fetch(API_BASE_URL + '/Company/GetCompanyData?TypeID=2', {
           method: 'GET',
           headers: {
             ConnectionString: connString,
@@ -217,7 +218,7 @@ function ModelPage() {
 
     setIsSaving(true);
     try {
-      const response = await fetch('https://api.azkopos.com/Model/InsertUpdateModel', {
+      const response = await fetch(API_BASE_URL + '/Model/InsertUpdateModel', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -264,7 +265,7 @@ function ModelPage() {
     setSaveMessage('');
     setIsUpdatingStatus(true);
     try {
-      const response = await fetch('https://api.azkopos.com/Model/InsertUpdateModel', {
+      const response = await fetch(API_BASE_URL + '/Model/InsertUpdateModel', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

@@ -44,10 +44,75 @@
   box-shadow: 0 8px 30px rgba(0, 0, 0, 0.08);
 }
 
+.login-page .form-control {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
+
 .login-main-panel .content-wrapper {
   flex: 1;
 }
 
+.login-password-field {
+  position: relative;
+}
+
+.login-password-field .form-control {
+  padding-right: 44px;
+}
+
+.login-password-toggle {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 6px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #6c757d;
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+
+.login-password-toggle:focus-visible {
+  outline: 2px solid #007bff;
+  outline-offset: 1px;
+}
+
+.login-password-toggle svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
 .footer {
   padding: 20px 0;
+}
+
+@media (max-width: 600px) {
+  .login-content-wrapper > .row {
+    margin-right: 0;
+    margin-left: 0;
+  }
+
+  .login-page .form-control {
+    min-height: 44px;
+    padding: 10px 12px;
+    border-radius: 4px;
+    font-size: 16px;
+  }
+
+  .login-password-field .form-control {
+    padding-right: 44px;
+  }
 }

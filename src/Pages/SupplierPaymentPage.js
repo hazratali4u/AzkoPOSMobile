@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { API_BASE_URL } from '../api';
 import { useUser } from '../UserContext';
 import '../css/SupplierPaymentPage.css';
 
@@ -94,7 +95,7 @@ function SupplierPaymentPage() {
 
       setIsLoadingPayments(true);
       try {
-        const response = await fetch('https://api.azkopos.com/CustomerReceipt/GetReceipt_Payment?TypeID=2', {
+        const response = await fetch(API_BASE_URL + '/CustomerReceipt/GetReceipt_Payment?TypeID=2', {
           method: 'GET',
           headers: {
             ConnectionString: connString,
@@ -156,7 +157,7 @@ function SupplierPaymentPage() {
 
       setIsLoadingSuppliers(true);
       try {
-        const response = await fetch('https://api.azkopos.com/Party/GetPartyData?TypeID=5', {
+        const response = await fetch(API_BASE_URL + '/Party/GetPartyData?TypeID=5', {
           method: 'GET',
           headers: {
             ConnectionString: connString,
@@ -228,7 +229,7 @@ function SupplierPaymentPage() {
           TypeID: '2',
         });
         const response = await fetch(
-          `https://api.azkopos.com/CustomerReceipt/GetCreditInvoices?${params.toString()}`,
+          `${API_BASE_URL}/CustomerReceipt/GetCreditInvoices?${params.toString()}`,
           {
             method: 'GET',
             headers: {
@@ -344,7 +345,7 @@ function SupplierPaymentPage() {
           Remarks: remarks.trim(),
           ReferenceNo: referenceNo.trim(),
         };
-        const response = await fetch('https://api.azkopos.com/SupplierPayment/InsertUpdatePayment', {
+        const response = await fetch(API_BASE_URL + '/SupplierPayment/InsertUpdatePayment', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -455,7 +456,7 @@ function SupplierPaymentPage() {
         Remarks: '',
         ReferenceNo: '',
       };
-      const response = await fetch('https://api.azkopos.com/SupplierPayment/InsertUpdatePayment', {
+      const response = await fetch(API_BASE_URL + '/SupplierPayment/InsertUpdatePayment', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
