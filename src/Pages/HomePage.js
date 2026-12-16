@@ -11,6 +11,7 @@ import SupplierPaymentPage from './SupplierPaymentPage';
 import RptDocumentWisePage from './rptDocumentWisePage';
 import RptStockPage from './rptStockPage';
 import RptExpensePage from './rptExpensePage';
+import RptCustomerLedgerPage from './rptCustomerLedgerPage';
 import CompanyPage from './CompanyPage';
 import ModelPage from './ModelPage';
 import RamRomPage from './RamRomPage';
@@ -191,6 +192,7 @@ function HomePage({ pathname, onNavigate, onLogout }) {
     'document wise report': RptDocumentWisePage,
     'stock report': RptStockPage,
     'expense report': RptExpensePage,
+    'customer ledger': RptCustomerLedgerPage,
     company: CompanyPage,
     model: ModelPage,
     ramrom: RamRomPage,
