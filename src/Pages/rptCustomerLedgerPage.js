@@ -25,6 +25,21 @@ function formatLedgerDate(value) {
   return `${String(date.getDate()).padStart(2, '0')}-${monthNames[date.getMonth()]}-${date.getFullYear()}`;
 }
 
+function downloadCsv(rows, filename) {
+  const csvContent = rows
+    .map((row) => row.map((value) => `"${String(value).replace(/"/g, '""')}"`).join(','))
+    .join('\r\n');
+  const blob = new Blob([`\uFEFF${csvContent}`], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
 function CustomerSelect({ options, value, loading, error, onChange, onRetry }) {
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState('');
@@ -132,6 +147,9 @@ function RptCustomerLedgerPage() {
   const [reportError, setReportError] = useState('');
   const [isLoadingReport, setIsLoadingReport] = useState(false);
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
+  const [excelError, setExcelError] = useState('');
+  const [pdfError, setPdfError] = useState('');
+  const [isSavingPdf, setIsSavingPdf] = useState(false);
   const [previewReportType, setPreviewReportType] = useState('1');
   const [shopData, setShopData] = useState(null);
   const [shopError, setShopError] = useState('');
@@ -375,14 +393,80 @@ function RptCustomerLedgerPage() {
 
   function closePreview() {
     setIsPreviewOpen(false);
+    setExcelError('');
+    setPdfError('');
   }
 
-  function handlePrint() {
+  function handleDownloadExcel() {
+    const reportLabel = isSummary ? 'Summary' : 'Detail';
+    const customerName = customers.find((customer) => String(customer.id) === customerID)?.name
+      || 'All Customers';
+    const rows = [
+      ['Shop Name', shopData?.name || ''],
+      ['Address', shopData?.address || ''],
+      ['Contact No', shopData?.conactNumber || ''],
+      ['Contact Person', shopData?.conactPerson || ''],
+      ['Customer', customerName],
+      [],
+      [`Customer Ledger ${reportLabel}`],
+      [],
+      isSummary ? ['#', 'Customer', 'Balance'] : ['Ledger Date', 'Debit', 'Credit', 'Remarks', 'Balance'],
+      ...reportRows.map((row, index) => (
+        isSummary
+          ? [index + 1, row.partyName, row.balance.toFixed(2)]
+          : [
+            formatLedgerDate(row.ledgerDate),
+            row.debit.toFixed(2),
+            row.credit.toFixed(2),
+            row.remarks,
+            row.balance.toFixed(2),
+          ]
+      )),
+      ...(reportRows.length === 0 ? [['No ledger entries to display.']] : []),
+      ...(isSummary
+        ? [[], ['', 'Grand Total:', reportRows.reduce((total, row) => total + row.balance, 0).toFixed(2)]]
+        : []),
+    ];
+
+    setExcelError('');
+    try {
+      downloadCsv(rows, `customer-ledger-${reportLabel.toLowerCase()}.csv`);
+    } catch (error) {
+      setExcelError(error instanceof Error
+        ? `Unable to download Excel: ${error.message}`
+        : 'Unable to download Excel.');
+    }
+  }
+
+  async function handleSavePdf() {
     if (!previewPrintAreaRef.current) {
-      setReportError('Unable to print because the customer ledger preview is unavailable.');
+      setPdfError('Unable to generate the PDF because the customer ledger preview is unavailable.');
       return;
     }
-    window.print();
+
+    setPdfError('');
+    setIsSavingPdf(true);
+    const reportLabel = isSummary ? 'summary' : 'detail';
+    try {
+      const { default: html2pdf } = await import('html2pdf.js/dist/html2pdf.bundle.min.js');
+      await html2pdf()
+        .set({
+          margin: 10,
+          filename: `customer-ledger-${reportLabel}.pdf`,
+          image: { type: 'jpeg', quality: 0.98 },
+          html2canvas: { scale: 2, useCORS: true, scrollY: 0 },
+          jsPDF: { unit: 'mm', format: 'a4', orientation: 'landscape' },
+          pagebreak: { mode: ['css', 'legacy'] },
+        })
+        .from(previewPrintAreaRef.current)
+        .save();
+    } catch (error) {
+      setPdfError(error instanceof Error
+        ? `Unable to save PDF: ${error.message}`
+        : 'Unable to save PDF.');
+    } finally {
+      setIsSavingPdf(false);
+    }
   }
 
   return (
@@ -464,10 +548,27 @@ function RptCustomerLedgerPage() {
                 Customer Ledger {isSummary ? 'Summary' : 'Detail'}
               </h2>
               <div className="document-report-preview-actions">
-                <button type="button" onClick={handlePrint}>Print</button>
+                <button
+                  className="document-report-export-button"
+                  type="button"
+                  onClick={handleDownloadExcel}
+                >
+                  Download Excel (.csv)
+                </button>
+                <button
+                  className="document-report-export-button document-report-pdf-button"
+                  type="button"
+                  onClick={handleSavePdf}
+                  disabled={isSavingPdf}
+                >
+                  {isSavingPdf ? 'Saving PDF...' : 'Download PDF'}
+                </button>
                 <button type="button" onClick={closePreview}>Close</button>
               </div>
             </header>
+
+            {excelError && <p className="document-report-error" role="alert">{excelError}</p>}
+            {pdfError && <p className="document-report-error" role="alert">{pdfError}</p>}
 
             <div className="document-report-preview-print-area" ref={previewPrintAreaRef}>
               <div className="document-report-preview-shop">
