@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useUser } from '../UserContext';
+import { API_BASE_URL } from '../api';
 import '../css/HomePage.css';
 import ShopPage from './ShopPage';
 import PartyPage from './PartyPage';
@@ -56,40 +57,123 @@ function buildNavigation(menus) {
     .filter((group) => group.pages.length > 0);
 }
 
-const weeklyData = [
-  { day: 'Sun', sales: 420, purchases: 260, expenses: 110 },
-  { day: 'Mon', sales: 680, purchases: 360, expenses: 180 },
-  { day: 'Tue', sales: 520, purchases: 450, expenses: 160 },
-  { day: 'Wed', sales: 820, purchases: 540, expenses: 270 },
-  { day: 'Thu', sales: 610, purchases: 390, expenses: 210 },
-  { day: 'Fri', sales: 940, purchases: 630, expenses: 330 },
-  { day: 'Sat', sales: 760, purchases: 470, expenses: 240 },
-];
-
 const dashboardSeries = [
   { key: 'purchases', label: 'Purchase', color: '#ff3ca6' },
   { key: 'expenses', label: 'Expenses', color: '#3f50f6' },
   { key: 'sales', label: 'Sales', color: '#ffab2d' },
 ];
 
-function makeChartPoints(key, maxValue, width = 700, height = 205, inset = 12) {
+function makeChartPoints(data, key, maxValue, width = 700, height = 205, inset = 12) {
   const plotWidth = width - inset * 2;
   const plotHeight = height - inset * 2;
-  return weeklyData.map((item, index) => {
-    const x = inset + (index * plotWidth) / (weeklyData.length - 1);
+  return data.map((item, index) => {
+    const x = inset + (index * plotWidth) / Math.max(data.length - 1, 1);
     const y = height - inset - (item[key] / maxValue) * plotHeight;
     return `${x},${y}`;
   }).join(' ');
 }
 
+function makeSparklinePoints(data, key) {
+  const maxValue = Math.max(...data.map((item) => item[key]), 1);
+  return data.map((item, index) => {
+    const x = (index * 80) / Math.max(data.length - 1, 1);
+    const y = 38 - (item[key] / maxValue) * 34;
+    return `${x},${y}`;
+  }).join(' ');
+}
+
+const isValidAmount = (value) => (
+  value != null
+  && value !== ''
+  && Number.isFinite(Number(value))
+);
+
 const toSlug = (value) => value.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 function Dashboard() {
-  const maxValue = Math.ceil(Math.max(...weeklyData.flatMap((item) => [item.sales, item.purchases, item.expenses])) / 250) * 250;
+  const user = useUser();
+  const [dashboardData, setDashboardData] = useState(null);
+  const [loadError, setLoadError] = useState('');
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    let isActive = true;
+
+    async function loadDashboard() {
+      if (!user || typeof user.connString !== 'string' || !user.connString.trim()) {
+        setLoadError('Unable to load dashboard data. Please sign in again.');
+        setIsLoading(false);
+        return;
+      }
+
+      try {
+        const response = await fetch(`${API_BASE_URL}/Dashboard/GetDashboardData?TypeID=1`, {
+          method: 'GET',
+          headers: { ConnectionString: user.connString },
+        });
+        if (!response.ok) {
+          throw new Error(`Dashboard request failed with status ${response.status}.`);
+        }
+
+        const data = await response.json();
+        const validRows = (rows, field) => Array.isArray(rows) && rows.every((row) => (
+          row
+          && typeof row.dayName === 'string'
+          && isValidAmount(row[field])
+        ));
+        if (
+          !data
+          || !validRows(data.purchase, 'totalPurchase')
+          || !validRows(data.sale, 'totalSale')
+          || !validRows(data.expense, 'totalExpense')
+          || !data.summary
+          || !isValidAmount(data.summary.totalSales)
+          || !isValidAmount(data.summary.totalPurchase)
+          || !isValidAmount(data.summary.totalExpense)
+        ) {
+          throw new Error('Dashboard response is invalid.');
+        }
+
+        if (isActive) {
+          setDashboardData(data);
+          setLoadError('');
+        }
+      } catch {
+        if (isActive) {
+          setLoadError('Unable to load dashboard data. Please try again.');
+        }
+      } finally {
+        if (isActive) {
+          setIsLoading(false);
+        }
+      }
+    }
+
+    loadDashboard();
+    return () => {
+      isActive = false;
+    };
+  }, [user]);
+
+  const salesByDay = new Map((dashboardData?.sale || []).map((item) => [item.dayName, Number(item.totalSale)]));
+  const expensesByDay = new Map((dashboardData?.expense || []).map((item) => [item.dayName, Number(item.totalExpense)]));
+  const weeklyData = (dashboardData?.purchase || []).map((item) => ({
+    day: item.dayName,
+    sales: salesByDay.get(item.dayName) || 0,
+    purchases: Number(item.totalPurchase),
+    expenses: expensesByDay.get(item.dayName) || 0,
+  }));
+  const maxAmount = Math.max(...weeklyData.flatMap((item) => [item.sales, item.purchases, item.expenses]), 0);
+  const maxValue = Math.ceil(maxAmount / 1000) * 1000 || 1;
+  const todayName = new Date().toLocaleDateString('en-US', { weekday: 'long' });
+  const today = weeklyData.find((item) => item.day === todayName);
+  const formatAmount = (amount) => `PKR ${Number(amount || 0).toLocaleString('en-US', {
+    maximumFractionDigits: 0,
+  })}`;
   const summaryCards = [
-    { label: 'Today Sales', className: 'sales', points: '0,34 12,25 24,30 36,16 48,23 60,10 72,16 80,5' },
-    { label: 'Today Purchase', className: 'purchase', points: '0,30 12,18 24,25 36,10 48,19 60,14 72,25 80,9' },
-    { label: 'Today Expenes', className: 'expense', points: '0,34 12,28 24,16 36,22 48,12 60,19 72,8 80,14' },
+    { label: 'Today Sales', className: 'sales', key: 'sales' },
+    { label: 'Today Purchase', className: 'purchase', key: 'purchases' },
+    { label: 'Today Expenses', className: 'expense', key: 'expenses' },
   ];
 
   return (
@@ -99,39 +183,41 @@ function Dashboard() {
       </div>
 
       <div className="dashboard-layout">
-        <section className="metric-grid" aria-label="Monthly totals">
+        <section className="metric-grid" aria-label="Weekly totals">
           <article className="metric-card metric-sales">
             <div className="metric-topline">
-              <div><p>Sales</p><strong>$0.00</strong></div>
+              <div><p>Sales</p><strong>{dashboardData ? formatAmount(dashboardData.summary.totalSales) : '—'}</strong></div>
               <i className="mdi mdi-basket metric-icon" aria-hidden="true" />
             </div>
-            <h6>This month</h6>
+            <h6>Last 7 days</h6>
           </article>
           <article className="metric-card metric-purchases">
             <div className="metric-topline">
-              <div><p>Purchase</p><strong>$0.00</strong></div>
+              <div><p>Purchase</p><strong>{dashboardData ? formatAmount(dashboardData.summary.totalPurchase) : '—'}</strong></div>
               <i className="mdi mdi-cube-outline metric-icon" aria-hidden="true" />
             </div>
-            <h6>This month</h6>
+            <h6>Last 7 days</h6>
           </article>
           <article className="metric-card metric-expenses">
             <div className="metric-topline">
-              <div><p>Expenses</p><strong>$0.00</strong></div>
+              <div><p>Expenses</p><strong>{dashboardData ? formatAmount(dashboardData.summary.totalExpense) : '—'}</strong></div>
               <i className="mdi mdi-briefcase-outline metric-icon" aria-hidden="true" />
             </div>
-            <h6>This month</h6>
+            <h6>Last 7 days</h6>
           </article>
         </section>
 
         <section className="activity-section" aria-label="Sales, purchases, and expenses">
+          {isLoading && <p className="dashboard-status" aria-live="polite">Loading dashboard data...</p>}
+          {loadError && <p className="dashboard-load-error" role="alert">{loadError}</p>}
           <div className="today-grid">
             {summaryCards.map((card) => (
               <article className="today-card" key={card.className}>
                 <p>{card.label}</p>
                 <div className="today-card-content">
-                  <strong>$0.00</strong>
+                  <strong>{dashboardData ? formatAmount(today ? today[card.key] : 0) : '—'}</strong>
                   <svg className={`today-spark spark-${card.className}`} viewBox="0 0 80 40" role="img" aria-label={`${card.label} trend`}>
-                    <polyline points={card.points} />
+                    <polyline points={makeSparklinePoints(weeklyData, card.key)} />
                   </svg>
                 </div>
               </article>
@@ -142,24 +228,24 @@ function Dashboard() {
             <svg viewBox="0 0 760 265" preserveAspectRatio="none" aria-hidden="true">
               {[0, 1, 2, 3, 4].map((line) => {
                 const y = 12 + (line * 205) / 4;
-                return <line className="dashboard-chart-grid" key={line} x1="48" x2="748" y1={y} y2={y} />;
+                return <line className="dashboard-chart-grid" key={line} x1="80" x2="748" y1={y} y2={y} />;
               })}
               {[0, 1, 2, 3, 4].map((line) => (
                 <text className="dashboard-chart-y-label" key={line} x="0" y={16 + (line * 205) / 4}>
-                  {`$${Math.round((maxValue * (4 - line)) / 4)}`}
+                  {`PKR ${Math.round((maxValue * (4 - line)) / 4).toLocaleString('en-US')}`}
                 </text>
               ))}
               {dashboardSeries.map((series) => (
                 <polyline
                   className={`dashboard-chart-line chart-line-${series.key}`}
                   key={series.key}
-                  points={makeChartPoints(series.key, maxValue, 700, 205, 0)}
-                  transform="translate(48 12)"
+                  points={makeChartPoints(weeklyData, series.key, maxValue, 668, 205, 0)}
+                  transform="translate(80 12)"
                 />
               ))}
               {weeklyData.map((item, index) => {
-                const x = 48 + (index * 700) / (weeklyData.length - 1);
-                return <text className="dashboard-chart-x-label" key={item.day} x={x} y="250" textAnchor="middle">{item.day}</text>;
+                const x = 80 + (index * 668) / Math.max(weeklyData.length - 1, 1);
+                return <text className="dashboard-chart-x-label" key={item.day} x={x} y="250" textAnchor="middle">{item.day.slice(0, 3)}</text>;
               })}
             </svg>
           </div>

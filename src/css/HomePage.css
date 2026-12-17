@@ -141,6 +141,12 @@
 
 .activity-section { min-width: 0; padding: 24px; border: 1px solid #ebedf2; border-radius: 4px; background: #fff; }
 
+.dashboard-status, .dashboard-load-error { margin: 0 0 14px; font-size: 12px; }
+
+.dashboard-status { color: var(--muted); }
+
+.dashboard-load-error { color: #b42318; }
+
 .today-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 
 .today-card { min-width: 0; padding: 14px 16px; border: 1px solid #ebedf2; border-radius: 4px; background: #fff; }
