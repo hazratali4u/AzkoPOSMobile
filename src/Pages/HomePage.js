@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useUser } from '../UserContext';
-import { API_BASE_URL } from '../api';
+import { API_BASE_URL, apiFetch } from '../api';
 import '../css/HomePage.css';
 import ShopPage from './ShopPage';
 import PartyPage from './PartyPage';
@@ -107,7 +107,7 @@ function Dashboard() {
       }
 
       try {
-        const response = await fetch(`${API_BASE_URL}/Dashboard/GetDashboardData?TypeID=1`, {
+        const response = await apiFetch(`${API_BASE_URL}/Dashboard/GetDashboardData?TypeID=1`, {
           method: 'GET',
           headers: { ConnectionString: user.connString },
         });
@@ -138,9 +138,11 @@ function Dashboard() {
           setDashboardData(data);
           setLoadError('');
         }
-      } catch {
+      } catch (error) {
         if (isActive) {
-          setLoadError('Unable to load dashboard data. Please try again.');
+          setLoadError(error instanceof Error
+            ? `Unable to load dashboard data. ${error.message}`
+            : 'Unable to load dashboard data. Please try again.');
         }
       } finally {
         if (isActive) {

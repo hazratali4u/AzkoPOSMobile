@@ -1,5 +1,5 @@
 import React, {useEffect, useMemo, useState } from 'react';
-import { API_BASE_URL } from '../api';
+import { API_BASE_URL, apiFetch } from '../api';
 import { useUser } from '../UserContext';
 import '../css/ExpenseHeadPage.css';
 const emptyExpenseHead = {
@@ -38,7 +38,7 @@ function ExpenseHeadPage() {
         setIsLoading(true);
         setLoadError('');  
         try {
-          const response = await fetch(API_BASE_URL + '/ExpenseHead/GetAllExpenseHeadData?TypeID=1', {
+          const response = await apiFetch(API_BASE_URL + '/ExpenseHead/GetAllExpenseHeadData?TypeID=1', {
             method: 'GET',
             headers: {
               ConnectionString: connString,
@@ -131,7 +131,7 @@ const saveExpenseHead = async (event) => {
 
     setIsSaving(true);
     try {
-      const response = await fetch(API_BASE_URL + '/ExpenseHead/InsertUpdateExpenseHead', {
+      const response = await apiFetch(API_BASE_URL + '/ExpenseHead/InsertUpdateExpenseHead', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -184,7 +184,7 @@ const saveExpenseHead = async (event) => {
     setSaveMessage('');
     setIsUpdatingStatus(true);
     try {
-      const response = await fetch(API_BASE_URL + '/ExpenseHead/InsertUpdateExpenseHead', {
+      const response = await apiFetch(API_BASE_URL + '/ExpenseHead/InsertUpdateExpenseHead', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

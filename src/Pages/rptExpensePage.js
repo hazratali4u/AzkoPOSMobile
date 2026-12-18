@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { API_BASE_URL } from '../api';
+import { API_BASE_URL, apiFetch } from '../api';
 import { useUser } from '../UserContext';
 import '../css/rptDocumentWisePage.css';
 import '../css/rptExpensePage.css';
@@ -183,7 +183,7 @@ function RptExpensePage() {
 
       setIsLoadingExpenseHeads(true);
       try {
-        const response = await fetch(`${API_BASE_URL}/ExpenseHead/GetAllExpenseHeadData?TypeID=2`, {
+        const response = await apiFetch(`${API_BASE_URL}/ExpenseHead/GetAllExpenseHeadData?TypeID=2`, {
           method: 'GET',
           headers: { ConnectionString: connString },
         });
@@ -231,7 +231,7 @@ function RptExpensePage() {
       }
 
       try {
-        const response = await fetch(`${API_BASE_URL}/AzkoAPI/GetShopData`, {
+        const response = await apiFetch(`${API_BASE_URL}/AzkoAPI/GetShopData`, {
           method: 'GET',
           headers: { ConnectionString: connString },
         });
@@ -328,7 +328,7 @@ function RptExpensePage() {
 
     setIsLoadingReport(true);
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `${API_BASE_URL}/Expense/GetExpenseData?UserID=${encodeURIComponent(userID)}&TypeID=1`,
         {
           method: 'GET',

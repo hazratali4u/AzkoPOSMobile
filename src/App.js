@@ -3,8 +3,7 @@ import './css/App.css';
 import LoginPage from './Pages/LoginPage';
 import HomePage from './Pages/HomePage';
 import UserContext from './UserContext';
-
-const USER_STORAGE_KEY = 'azkopos.user';
+import { USER_STORAGE_KEY } from './api';
 
 function getStoredUser() {
   const storedUser = sessionStorage.getItem(USER_STORAGE_KEY);
@@ -22,6 +21,8 @@ function getStoredUser() {
       && Number.isFinite(user.roleID)
       && typeof user.connString === 'string'
       && user.connString.trim()
+      && typeof user.token === 'string'
+      && user.token.trim()
     ) {
       return user;
     }

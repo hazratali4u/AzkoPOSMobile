@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { API_BASE_URL } from '../api';
+import { API_BASE_URL, apiFetch } from '../api';
 import { useUser } from '../UserContext';
 import '../css/ModelPage.css';
 
@@ -35,7 +35,7 @@ function RamRomPage() {
       setLoadError('');
 
       try {
-        const response = await fetch(API_BASE_URL + '/RamRom/GetAllRamRomData?TypeID=1', {
+        const response = await apiFetch(API_BASE_URL + '/RamRom/GetAllRamRomData?TypeID=1', {
           method: 'GET',
           headers: {
             ConnectionString: connString,
@@ -126,7 +126,7 @@ function RamRomPage() {
 
     setIsSaving(true);
     try {
-      const response = await fetch(API_BASE_URL + '/RamRom/InsertUpdateRamRom', {
+      const response = await apiFetch(API_BASE_URL + '/RamRom/InsertUpdateRamRom', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -169,7 +169,7 @@ function RamRomPage() {
     setSaveMessage('');
     setIsUpdatingStatus(true);
     try {
-      const response = await fetch(API_BASE_URL + '/RamRom/InsertUpdateRamRom', {
+      const response = await apiFetch(API_BASE_URL + '/RamRom/InsertUpdateRamRom', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { API_BASE_URL } from '../api';
+import { API_BASE_URL, apiFetch } from '../api';
 import { useUser } from '../UserContext';
 import '../css/POSPage.css';
 
@@ -108,7 +108,7 @@ function POSPage() {
           UserID: String(userID),
           TypeID: String(roleID === 1 ? 1 : 2),
         });
-        const response = await fetch(
+        const response = await apiFetch(
           `${API_BASE_URL}/POS/GetSaleData?${params.toString()}`,
           {
             method: 'GET',
@@ -174,7 +174,7 @@ function POSPage() {
 
       setIsLoadingItems(true);
       try {
-        const response = await fetch(API_BASE_URL + '/POS/GetItem', {
+        const response = await apiFetch(API_BASE_URL + '/POS/GetItem', {
           method: 'GET',
           headers: {
             ConnectionString: connString,
@@ -265,7 +265,7 @@ function POSPage() {
 
       setIsLoadingCustomers(true);
       try {
-        const response = await fetch(API_BASE_URL + '/Party/GetPartyData?TypeID=3', {
+        const response = await apiFetch(API_BASE_URL + '/Party/GetPartyData?TypeID=3', {
           method: 'GET',
           headers: {
             ConnectionString: connString,
@@ -456,7 +456,7 @@ function POSPage() {
       }
 
       const params = new URLSearchParams({ SaleID: String(sale.saleID) });
-      const response = await fetch(
+      const response = await apiFetch(
         `${API_BASE_URL}/POS/GetSaleDetail?${params.toString()}`,
         {
           method: 'GET',
@@ -570,7 +570,7 @@ function POSPage() {
 
     setIsSavingSale(true);
     try {
-      const response = await fetch(API_BASE_URL + '/POS/InsertUpdateSale', {
+      const response = await apiFetch(API_BASE_URL + '/POS/InsertUpdateSale', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -651,7 +651,7 @@ function POSPage() {
         SaleID: String(sale.saleID),
         UserID: String(userID),
       });
-      const response = await fetch(
+      const response = await apiFetch(
         `${API_BASE_URL}/POS/DeleteSale?${params.toString()}`,
         {
           method: 'POST',

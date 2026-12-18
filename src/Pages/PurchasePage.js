@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { API_BASE_URL } from '../api';
+import { API_BASE_URL, apiFetch } from '../api';
 import { useUser } from '../UserContext';
 import '../css/PurchasePage.css';
 
@@ -122,7 +122,7 @@ function PurchasePage() {
           TypeID: String(typeID),
           PurchaseTypeID: String(purchaseType),
         });
-        const response = await fetch(
+        const response = await apiFetch(
           `${API_BASE_URL}/Purchase/GetPurchaseData?${params.toString()}`,
           {
             method: 'GET',
@@ -190,7 +190,7 @@ function PurchasePage() {
 
       setIsLoadingSuppliers(true);
       try {
-        const response = await fetch(API_BASE_URL + '/Party/GetPartyData?TypeID=2', {
+        const response = await apiFetch(API_BASE_URL + '/Party/GetPartyData?TypeID=2', {
           method: 'GET',
           headers: {
             ConnectionString: connString,
@@ -249,7 +249,7 @@ function PurchasePage() {
 
       setIsLoadingModels(true);
       try {
-        const response = await fetch(API_BASE_URL + '/Model/GetModelData?TypeID=2&CompanyID=0', {
+        const response = await apiFetch(API_BASE_URL + '/Model/GetModelData?TypeID=2&CompanyID=0', {
           method: 'GET',
           headers: {
             ConnectionString: connString,
@@ -309,7 +309,7 @@ function PurchasePage() {
 
       setIsLoadingRamRoms(true);
       try {
-        const response = await fetch(API_BASE_URL + '/RamRom/GetRamRomData?TypeID=2', {
+        const response = await apiFetch(API_BASE_URL + '/RamRom/GetRamRomData?TypeID=2', {
           method: 'GET',
           headers: {
             ConnectionString: connString,
@@ -464,7 +464,7 @@ function PurchasePage() {
       }
 
       const params = new URLSearchParams({ PurchaseID: String(purchase.purchaseID) });
-      const response = await fetch(
+      const response = await apiFetch(
         `${API_BASE_URL}/Purchase/GetPurchaseDetail?${params.toString()}`,
         {
           method: 'GET',
@@ -745,7 +745,7 @@ function PurchasePage() {
 
     setIsSavingPurchase(true);
     try {
-      const response = await fetch(API_BASE_URL + '/Purchase/InsertUpdatePurchase', {
+      const response = await apiFetch(API_BASE_URL + '/Purchase/InsertUpdatePurchase', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -821,7 +821,7 @@ function PurchasePage() {
         PurchaseID: String(purchase.purchaseID),
         UserID: String(userID),
       });
-      const response = await fetch(
+      const response = await apiFetch(
         `${API_BASE_URL}/Purchase/DeletePurchase?${params.toString()}`,
         {
           method: 'POST',

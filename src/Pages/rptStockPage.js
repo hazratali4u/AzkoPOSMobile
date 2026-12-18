@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { API_BASE_URL } from '../api';
+import { API_BASE_URL, apiFetch } from '../api';
 import { useUser } from '../UserContext';
 import '../css/rptDocumentWisePage.css';
 import '../css/rptStockPage.css';
@@ -161,7 +161,7 @@ function RptStockPage() {
       }
 
       try {
-        const response = await fetch(`${API_BASE_URL}/AzkoAPI/GetShopData`, {
+        const response = await apiFetch(`${API_BASE_URL}/AzkoAPI/GetShopData`, {
           method: 'GET',
           headers: { ConnectionString: connString },
         });
@@ -264,7 +264,7 @@ function RptStockPage() {
 
       await Promise.all(requests.map(async (request) => {
         try {
-          const response = await fetch(request.url, {
+          const response = await apiFetch(request.url, {
             method: 'GET',
             headers: { ConnectionString: connString },
           });
@@ -352,7 +352,7 @@ function RptStockPage() {
         RamRomID: ramRomID || '0',
         RoleID: String(roleID),
       });
-      const response = await fetch(
+      const response = await apiFetch(
         `${API_BASE_URL}/StockReport/GetStockReport?${params.toString()}`,
         {
           method: 'GET',

@@ -50,6 +50,8 @@ function LoginPage({ onLogin }) {
         || !Number.isFinite(user.roleID)
         || typeof user.connString !== 'string'
         || !user.connString.trim()
+        || typeof user.token !== 'string'
+        || !user.token.trim()
       ) {
         setPasswordError('Invalid login ID or password.');
         return;

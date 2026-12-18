@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { API_BASE_URL } from '../api';
+import { API_BASE_URL, apiFetch } from '../api';
 import { useUser } from '../UserContext';
 import '../css/CustomerReceiptPage.css';
 
@@ -95,7 +95,7 @@ function CustomerReceiptPage() {
 
       setIsLoadingReceipts(true);
       try {
-        const response = await fetch(API_BASE_URL + '/CustomerReceipt/GetReceipt_Payment?TypeID=1', {
+        const response = await apiFetch(API_BASE_URL + '/CustomerReceipt/GetReceipt_Payment?TypeID=1', {
           method: 'GET',
           headers: {
             ConnectionString: connString,
@@ -157,7 +157,7 @@ function CustomerReceiptPage() {
 
       setIsLoadingCustomers(true);
       try {
-        const response = await fetch(API_BASE_URL + '/Party/GetPartyData?TypeID=4', {
+        const response = await apiFetch(API_BASE_URL + '/Party/GetPartyData?TypeID=4', {
           method: 'GET',
           headers: {
             ConnectionString: connString,
@@ -228,7 +228,7 @@ function CustomerReceiptPage() {
           PartyID: customer,
           TypeID: '1',
         });
-        const response = await fetch(
+        const response = await apiFetch(
           `${API_BASE_URL}/CustomerReceipt/GetCreditInvoices?${params.toString()}`,
           {
             method: 'GET',
@@ -345,7 +345,7 @@ function CustomerReceiptPage() {
           Remarks: remarks.trim(),
           ReferenceNo: referenceNo.trim(),
         };
-        const response = await fetch(API_BASE_URL + '/CustomerReceipt/InsertUpdateReceipt', {
+        const response = await apiFetch(API_BASE_URL + '/CustomerReceipt/InsertUpdateReceipt', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -441,7 +441,7 @@ function CustomerReceiptPage() {
 
     setIsDeletingReceiptID(receipt.recordID);
     try {
-      const response = await fetch(API_BASE_URL + '/CustomerReceipt/InsertUpdateReceipt', {
+      const response = await apiFetch(API_BASE_URL + '/CustomerReceipt/InsertUpdateReceipt', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

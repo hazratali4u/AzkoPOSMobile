@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { API_BASE_URL } from '../api';
+import { API_BASE_URL, apiFetch } from '../api';
 import { useUser } from '../UserContext';
 import '../css/ExpenseEntryPage.css';
 
@@ -100,7 +100,7 @@ function ExpenseEntryPage() {
 
       setIsLoadingExpenses(true);
       try {
-        const response = await fetch(
+        const response = await apiFetch(
           `${API_BASE_URL}/Expense/GetExpenseData?UserID=${encodeURIComponent(userID)}&TypeID=1`,
           {
             method: 'GET',
@@ -173,7 +173,7 @@ function ExpenseEntryPage() {
 
       setIsLoadingExpenseHeads(true);
       try {
-        const response = await fetch(API_BASE_URL + '/ExpenseHead/GetAllExpenseHeadData?TypeID=2', {
+        const response = await apiFetch(API_BASE_URL + '/ExpenseHead/GetAllExpenseHeadData?TypeID=2', {
           method: 'GET',
           headers: {
             ConnectionString: connString,
@@ -272,7 +272,7 @@ function ExpenseEntryPage() {
 
     setIsSavingExpense(true);
     try {
-      const response = await fetch(API_BASE_URL + '/Expense/InsertUpdateExpense', {
+      const response = await apiFetch(API_BASE_URL + '/Expense/InsertUpdateExpense', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -369,7 +369,7 @@ function ExpenseEntryPage() {
         ExpenseID: String(expense.id),
         UserID: String(userID),
       });
-      const response = await fetch(
+      const response = await apiFetch(
         `${API_BASE_URL}/Expense/DeleteExpense?${params.toString()}`,
         {
           method: 'POST',

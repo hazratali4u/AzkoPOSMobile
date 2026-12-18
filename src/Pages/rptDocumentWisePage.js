@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { API_BASE_URL } from '../api';
+import { API_BASE_URL, apiFetch } from '../api';
 import { useUser } from '../UserContext';
 import '../css/rptDocumentWisePage.css';
 
@@ -192,7 +192,7 @@ function RptDocumentWisePage() {
       }
 
       try {
-        const response = await fetch(API_BASE_URL + '/AzkoAPI/GetShopData', {
+        const response = await apiFetch(API_BASE_URL + '/AzkoAPI/GetShopData', {
           method: 'GET',
           headers: {
             ConnectionString: connString,
@@ -276,7 +276,7 @@ function RptDocumentWisePage() {
         FromDate: fromDate,
         ToDate: toDate,
       });
-      const response = await fetch(
+      const response = await apiFetch(
         `${API_BASE_URL}/DocumentWise/GetDocumentWiseData?${params.toString()}`,
         {
           method: 'GET',
@@ -362,7 +362,7 @@ function RptDocumentWisePage() {
         DocumentID: String(documentID),
         TypeID: selectedType === 'sales' ? '1' : '2',
       });
-      const response = await fetch(
+      const response = await apiFetch(
         `${API_BASE_URL}/DocumentWise/GetDocumentDetailData?${params.toString()}`,
         {
           method: 'GET',

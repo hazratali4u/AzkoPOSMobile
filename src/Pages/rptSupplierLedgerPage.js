@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { API_BASE_URL } from '../api';
+import { API_BASE_URL, apiFetch } from '../api';
 import { useUser } from '../UserContext';
 import '../css/rptDocumentWisePage.css';
 import '../css/rptExpensePage.css';
@@ -174,7 +174,7 @@ function RptSupplierLedgerPage() {
 
       setIsLoadingSuppliers(true);
       try {
-        const response = await fetch(`${API_BASE_URL}/Party/GetPartyData?TypeID=5`, {
+        const response = await apiFetch(`${API_BASE_URL}/Party/GetPartyData?TypeID=5`, {
           method: 'GET',
           headers: { ConnectionString: connString },
         });
@@ -235,7 +235,7 @@ function RptSupplierLedgerPage() {
       }
 
       try {
-        const response = await fetch(`${API_BASE_URL}/AzkoAPI/GetShopData`, {
+        const response = await apiFetch(`${API_BASE_URL}/AzkoAPI/GetShopData`, {
           method: 'GET',
           headers: { ConnectionString: connString },
         });
@@ -312,7 +312,7 @@ function RptSupplierLedgerPage() {
         TypeID: requestedReportType,
         PartyID: String(requestedSupplierID),
       });
-      const response = await fetch(`${API_BASE_URL}/Ledger/GetLedger?${params.toString()}`, {
+      const response = await apiFetch(`${API_BASE_URL}/Ledger/GetLedger?${params.toString()}`, {
         method: 'GET',
         headers: { ConnectionString: connString },
       });

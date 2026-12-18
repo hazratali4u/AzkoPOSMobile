@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { API_BASE_URL } from '../api';
+import { API_BASE_URL, apiFetch } from '../api';
 import { useUser } from '../UserContext';
 import '../css/UserPage.css';
 
@@ -46,7 +46,7 @@ function UserPage() {
       setLoadError('');
 
       try {
-        const response = await fetch(API_BASE_URL + '/AzkoAPI/GetAllUserData?TypeID=2', {
+        const response = await apiFetch(API_BASE_URL + '/AzkoAPI/GetAllUserData?TypeID=2', {
           method: 'GET',
           headers: {
             ConnectionString: connString,
@@ -149,7 +149,7 @@ function UserPage() {
 
     setIsSaving(true);
     try {
-      const response = await fetch(API_BASE_URL + '/AzkoAPI/InsertUpdateUser', {
+      const response = await apiFetch(API_BASE_URL + '/AzkoAPI/InsertUpdateUser', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -205,7 +205,7 @@ function UserPage() {
     setSaveMessage('');
     setIsUpdatingStatus(true);
     try {
-      const response = await fetch(API_BASE_URL + '/AzkoAPI/InsertUpdateUser', {
+      const response = await apiFetch(API_BASE_URL + '/AzkoAPI/InsertUpdateUser', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

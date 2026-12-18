@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { API_BASE_URL } from '../api';
+import { API_BASE_URL, apiFetch } from '../api';
 import { useUser } from '../UserContext';
 import '../css/rptDocumentWisePage.css';
 import '../css/rptExpensePage.css';
@@ -73,7 +73,7 @@ function RptProfitLossPage() {
       }
 
       try {
-        const response = await fetch(`${API_BASE_URL}/AzkoAPI/GetShopData`, {
+        const response = await apiFetch(`${API_BASE_URL}/AzkoAPI/GetShopData`, {
           method: 'GET',
           headers: { ConnectionString: connString },
         });
@@ -150,7 +150,7 @@ function RptProfitLossPage() {
         ToDate: requestedToDate,
         TypeID: '1',
       });
-      const response = await fetch(
+      const response = await apiFetch(
         `${API_BASE_URL}/ProfitLoss/GetProfitLossReport?${params.toString()}`,
         {
           method: 'GET',
